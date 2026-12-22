@@ -1,7 +1,6 @@
 import { normalizeKey } from './input/normalize.js';
 import { rand } from './util/math.js';
 
-// From the console: keytune.simulate({ random: true, cps: 30, seconds: 15 })
 export function exposeDebug(engine, config) {
   window.keytune = {
     CONFIG: config,

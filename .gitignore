@@ -9,13 +9,13 @@ build/wailsjs/
 *.test
 *.out
 
-# Python (tools/)
+# Python
 __pycache__/
 *.pyc
 .venv/
 
-# Keyboard sound packs used as reference by tools/keysound-fit; not part of the app
-stuff/
+# Local only: anything named with a leading "_" (prototype, dev tools, recordings, notes, scratch files)
+_*
 
 # Local tool output and settings
 .playwright-mcp/

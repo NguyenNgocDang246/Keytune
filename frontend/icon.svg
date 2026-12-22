@@ -1,10 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <!-- Source of every Keytune icon (see tools/icon). Flat keycap: cyan rim, blue face, white eighth note. -->
   <rect x="8" y="8" width="240" height="240" rx="56" fill="#22d3ee"/>
   <rect x="30" y="30" width="196" height="196" rx="40" fill="#2563eb"/>
   <g fill="#fff">
     <ellipse cx="107" cy="164" rx="30" ry="22" transform="rotate(-22 107 164)"/>
-    <!-- The stem's right edge touches the head at its rightmost point (136, 159), so the outline stays smooth. -->
     <path d="M122 164 V76 a7 7 0 0 1 14 0 V159 Z"/>
   </g>
   <path d="M129 76 C139 96 173 100 165 136" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round"/>

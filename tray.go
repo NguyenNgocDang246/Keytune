@@ -8,7 +8,6 @@ import (
 	"fyne.io/systray"
 )
 
-// Both icons come from frontend/icon.svg (tools/icon/make_icons.py).
 var (
 	//go:embed build/windows/icon.ico
 	trayIconOn []byte
@@ -21,7 +20,6 @@ type trayActions struct {
 }
 
 // tray is the icon in the notification area, the way back to Keytune while its window is hidden.
-// Left click opens the window; right click shows the menu.
 type tray struct {
 	mu     sync.Mutex
 	on     bool

@@ -38,10 +38,6 @@ python -m http.server -d frontend
 
 Then open http://localhost:8000. While `wails dev` is running, the same frontend is also available at http://localhost:34115.
 
-### Prototype
-
-`prototype/index.html` is the original single-file version. It opens directly in a browser and is kept for reference only; it is no longer developed.
-
 ## Using Keytune
 
 | Control | Description |
@@ -115,7 +111,7 @@ Presets are defined in `frontend/src/config/music.js`.
 | Soft linear | Linear switches in a foam-dampened board: soft and round. |
 | Clacky tactile | Tactile switches in a plastic case: clacky, with more ring. |
 
-Each press combines an impact (filtered noise bands) with a short resonance (a few fast-decaying sine partials). The parameters were fitted to real recordings with `tools/keysound-fit`. Key releases sound at the moment you let go. Every key is treated the same: no pitch offsets, no velocity changes and no dropped keys at high speed. In this mode the master filter is fully open and the master compressor is bypassed.
+Each press combines an impact (filtered noise bands) with a short resonance (a few fast-decaying sine partials). The parameters were fitted to real keyboard recordings. Key releases sound at the moment you let go. Every key is treated the same: no pitch offsets, no velocity changes and no dropped keys at high speed. In this mode the master filter is fully open and the master compressor is bypassed.
 
 Parameters live in `frontend/src/config/keys.js`.
 
@@ -138,21 +134,17 @@ Keytune/
 ├─ tray.go                       System tray icon and menu
 ├─ internal/keyhook/             System-wide keyboard hook (Windows: WH_KEYBOARD_LL)
 ├─ build/appicon.png, windows/   App and tray icons generated from frontend/icon.svg
-├─ frontend/                     UI and all audio (Web Audio), shared by desktop and browser
-│  ├─ index.html, style.css, icon.svg
-│  └─ src/
-│     ├─ main.js                 Wiring: config → engine → key sources → UI
-│     ├─ config/                 Every tunable parameter: shared (index.js) and per sound type
-│     ├─ input/                  Key normalization, key sources (sources.js), Go bridge (desktop.js)
-│     ├─ engine/                 Shared core: AudioContext, typing intensity, scheduler tick
-│     ├─ audio/                  Output chain (effects, limiter) and shared audio nodes
-│     ├─ modes/                  One folder per sound type: music/, keys/, nature/
-│     ├─ ui/                     Controls and persisted settings
-│     └─ util/                   Math and music theory helpers
-├─ prototype/index.html          Original single-file version, kept for reference
-└─ tools/
-   ├─ keysound-fit/              Fits Mech keys parameters to real recordings
-   └─ icon/                      Renders the PNG/ICO icons from frontend/icon.svg
+└─ frontend/                     UI and all audio (Web Audio), shared by desktop and browser
+   ├─ index.html, style.css, icon.svg
+   └─ src/
+      ├─ main.js                 Wiring: config → engine → key sources → UI
+      ├─ config/                 Every tunable parameter: shared (index.js) and per sound type
+      ├─ input/                  Key normalization, key sources (sources.js), Go bridge (desktop.js)
+      ├─ engine/                 Shared core: AudioContext, typing intensity, scheduler tick
+      ├─ audio/                  Output chain (effects, limiter) and shared audio nodes
+      ├─ modes/                  One folder per sound type: music/, keys/, nature/
+      ├─ ui/                     Controls and persisted settings
+      └─ util/                   Math and music theory helpers
 ```
 
 ### Data flow
@@ -205,17 +197,6 @@ keytune.engine.modes.nature.play('thunder', 1, 0.9);    // play a single sound (
 ```sh
 go test ./...    # Windows virtual keys → {key, code}, key repeat and shortcut filtering
 ```
-
-### App icon
-
-Every icon is generated from `frontend/icon.svg`. After editing it, regenerate the icons and rebuild:
-
-```sh
-python tools/icon/make_icons.py    # requires Microsoft Edge and Pillow
-wails build
-```
-
-Windows Explorer caches icons per file path, so an old icon may still appear for an existing `keytune.exe`. Running `ie4uinit.exe -show` refreshes the cache.
 
 ## Limitations
 

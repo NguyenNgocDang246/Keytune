@@ -47,7 +47,6 @@ type msg struct {
 	lPrivate       uint32
 }
 
-// session is the state of the hook that is currently installed.
 type session struct {
 	tr     *translator
 	t0     time.Time

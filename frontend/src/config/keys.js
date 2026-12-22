@@ -1,4 +1,4 @@
-// Parameters fitted from real recordings with tools/keysound-fit.
+// Parameters fitted from real keyboard recordings.
 // hit: impact, filtered noise bands {hz, q, peak, tau} · down: resonance after impact [Hz, tau, level]
 // up: key release {hit, modes}, ~9–12 dB quieter than the press
 export const keys = {

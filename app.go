@@ -30,8 +30,7 @@ func (a *App) startup(ctx context.Context) {
 	a.tray.run(trayActions{open: a.showWindow, toggle: a.togglePower, quit: a.quit})
 }
 
-// SetListening is called from the frontend (window.go.main.App.SetListening).
-// Off removes the hook, so no key is read at all while Keytune is off.
+// SetListening turns the system-wide hook on or off. Off removes it, so no key is read at all.
 func (a *App) SetListening(on bool) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
