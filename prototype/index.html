@@ -1,0 +1,1899 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keytune — nhạc từ bàn phím</title>
+<style>
+  :root {
+    --bg: #121417; --panel: #1a1d22; --line: #2a2f37;
+    --text: #d9dde3; --muted: #8a93a0; --accent: #8fbcbb; --accent-dim: #3b5251;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; justify-content: center;
+    background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .app { width: min(760px, 100% - 32px); padding: 40px 0; display: flex; flex-direction: column; gap: 18px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0; letter-spacing: .02em; }
+  .sub { margin: 4px 0 0; color: var(--muted); }
+  .hint { color: var(--accent); font-size: 13px; min-height: 1.5em; }
+  textarea {
+    width: 100%; min-height: 260px; resize: vertical;
+    background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px; padding: 16px;
+    font: 17px/1.6 Georgia, "Times New Roman", serif; outline: none;
+  }
+  textarea:focus { border-color: var(--accent-dim); }
+  .controls { display: flex; flex-direction: column; gap: 12px; }
+  .label { color: var(--muted); font-size: 13px; min-width: 4.5em; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+  .chips { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+  button {
+    font: inherit; font-size: 13px; cursor: pointer;
+    background: transparent; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px;
+  }
+  button:hover { color: var(--text); }
+  button[aria-pressed="true"] { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+  .vol { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+  input[type=range] { accent-color: var(--accent); width: 160px; }
+  .val { min-width: 5.5em; color: var(--text); font-variant-numeric: tabular-nums; }
+  .meter { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .bar { flex: 1 1 200px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .15s linear; }
+  .layers { list-style: none; display: flex; gap: 14px; margin: 0; padding: 0; font-size: 13px; color: var(--muted); }
+  .layers li::before {
+    content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px;
+    border-radius: 50%; background: var(--line); transition: background .3s;
+  }
+  .layers li.on { color: var(--text); }
+  .layers li.on::before { background: var(--accent); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <h1>Keytune</h1>
+    <p class="sub">Gõ để tạo nhạc nền. Gõ càng nhiều, nhạc càng nhiều lớp; ngừng gõ thì nhạc lắng xuống.</p>
+  </header>
+
+  <div class="hint" id="hint">Âm thanh bật khi bạn gõ phím đầu tiên.</div>
+  <textarea id="typing" placeholder="Bắt đầu gõ ở đây…" spellcheck="false" autofocus></textarea>
+
+  <section class="controls">
+    <div class="row"><span class="label">Loại</span><div class="chips" id="types"></div></div>
+    <div class="row">
+      <span class="label">Preset</span><div class="chips" id="presets"></div>
+    </div>
+    <div class="row">
+      <span class="label">Âm lượng</span>
+      <input id="volume" type="range" min="0" max="100" value="70" aria-label="Âm lượng">
+      <button id="padToggle" data-music aria-pressed="true">Pad nền: bật</button>
+    </div>
+    <div class="row" title="Dịch cao độ của mọi type">
+      <span class="label">Tone</span>
+      <input id="transpose" type="range" step="1" aria-label="Tone"> <span id="transposeVal" class="val"></span>
+    </div>
+    <div class="row" data-not-keys title="Trần bộ lọc tổng: thấp thì ấm, cao thì sáng (Phím cơ không áp dụng)">
+      <span class="label">Độ sáng</span>
+      <input id="brightness" type="range" step="100" aria-label="Độ sáng"> <span id="brightnessVal" class="val"></span>
+    </div>
+  </section>
+
+  <section class="meter">
+    <div class="bar" title="Mật độ gõ"><div id="intensityFill"></div></div>
+    <ul class="layers" id="layers" data-music>
+      <li data-layer="pad">Pad</li><li data-layer="bass">Bass</li><li data-layer="comp">Đệm</li>
+      <li data-layer="perc">Trống</li><li data-layer="melody">Đáp</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+'use strict';
+
+/* =====================================================================
+ * 1. CONFIG — mọi tham số chỉnh được nằm ở đây
+ * =================================================================== */
+const CONFIG = {
+  tonicMidi: 60,                       // C. Đổi số này để dịch giọng.
+  scale: [0, 2, 4, 7, 9],              // pentatonic trưởng, không có quãng nửa cung
+  // Hợp âm: root = bậc gốc (bass/pad), tones = các nốt trên, chỉ lấy trong pentatonic.
+  chords: {
+    I:   { label: 'C',     root: 0, tones: [0, 4, 7] },
+    ii:  { label: 'Dm7',   root: 2, tones: [2, 9, 0] },
+    iii: { label: 'Em7',   root: 4, tones: [4, 7, 2] },
+    IV:  { label: 'Fmaj7', root: 5, tones: [9, 0, 4] },
+    V:   { label: 'Gsus2', root: 7, tones: [7, 2, 9] },   // bỏ B để không nửa cung với C
+    vi:  { label: 'Am',    root: 9, tones: [9, 0, 4] },
+  },
+  // Enter = chuyển sang vòng kế tiếp.
+  progressions: [
+    ['I', 'V', 'vi', 'IV'],
+    ['vi', 'IV', 'I', 'V'],
+    ['I', 'vi', 'IV', 'V'],
+    ['IV', 'I', 'V', 'vi'],
+  ],
+  bpm: 76,                             // tempo mặc định; mỗi preset Nhạc có bpm riêng
+  barsPerChord: 2,
+  range: { min: 48, max: 84, melody: [60, 84], bass: [48, 59], comp: [55, 69] },   // tổng C3–C6
+  maxNotesPerSec: 7,                   // nốt melody tối đa/giây
+  compBudget: 1.5,                     // khi có lớp Đệm, melody nhường bấy nhiêu nốt/giây cho đệm
+  maxVoices: 8,                        // số nốt kêu cùng lúc (pad tính 1)
+  filter: { maxCutoff: 5500, minCutoff: 2200, q: 0.5 },
+  // Thanh "Tone": dịch toàn bộ cao độ (nửa cung) ở khâu tổng hợp; engine vẫn tính theo C.
+  transpose: { default: -5, min: -12, max: 2 },
+  // Thanh "Độ sáng": trần lowpass tổng (Hz). minCutoff tỉ lệ theo = trần × minRatio.
+  brightness: { default: 4200, min: 2500, max: 5500, minRatio: 0.4 },
+  velocityJitter: 0.15,                // ±15%
+  attackMs: 6,
+  fx: { reverbSeconds: 2.8, reverbSend: 0.28, delaySend: 0.14, delayFeedback: 0.25, delayBeats: 0.75, delayTone: 2000 },
+  intensity: { perKey: 0.06, tau: 6 }, // mỗi phím cộng thêm; tự giảm với hằng số thời gian tau (giây)
+  layers: {
+    bass:   { on: 0.25, off: 0.17 },
+    comp:   { on: 0.35, off: 0.27 },
+    perc:   { on: 0.45, off: 0.37 },
+    melody: { on: 0.60, off: 0.52 },
+    rampSec: 3, settleSec: 8, silenceSec: 30,
+  },
+  key: { velocity: 0.8, motifVelocity: 0.75, speedSoftening: 0.45 },
+  // Ba loại âm thanh. Mỗi loại có preset riêng; phím, mật độ gõ, FX và limiter dùng chung.
+  types: {
+    // Nhạc: preset = nhạc cụ cho từng vai, như một ban nhạc nhỏ.
+    //   lead: chơi theo phím · answer: lớp melody tự động, đáp lại lead khi gõ dày
+    //   comp: đệm hợp âm (null = không có) · bass · kit (trống)
+    //   Nhạc cụ melody: kalimba|marimba|vibraphone|felt|handpan|rhodes|harp|nylon · bass: sine|upright · kit: soft|lofi|minimal
+    music: {
+      label: 'Nhạc', defaultPreset: 'jazz',
+      // bpm: tempo; swing: độ đẩy phách 8th lẻ của trống (0 = thẳng, ~0.45 = lắc nặng kiểu lofi)
+      presets: {
+        jazz:     { label: 'Jazz',     lead: 'felt',       answer: 'vibraphone', comp: 'nylon',  bass: 'upright', kit: 'lofi',    bpm: 84, swing: 0.33 },
+        lofi:     { label: 'Lofi',     lead: 'vibraphone', answer: 'kalimba',    comp: 'rhodes', bass: 'upright', kit: 'lofi',    bpm: 72, swing: 0.45 },
+        acoustic: { label: 'Acoustic', lead: 'nylon',      answer: 'marimba',    comp: 'harp',   bass: 'upright', kit: 'minimal', bpm: 90, swing: 0.1 },
+        zen:      { label: 'Zen',      lead: 'handpan',    answer: 'kalimba',    comp: 'harp',   bass: 'sine',    kit: 'minimal', bpm: 62, swing: 0 },
+        cafe:     { label: 'Café',     lead: 'felt',       answer: 'nylon',      comp: 'rhodes', bass: 'upright', kit: 'soft',    bpm: 96, swing: 0.2 },
+      },
+    },
+    // Phím cơ: mỗi preset là một kiểu bàn phím, tham số fit từ bản thu thật bằng tools/keysound-fit
+    // (phổ 1/6 quãng tám khớp trong ~1–4 dB). Một lần gõ gồm:
+    //   hit   — tiếng va: mảng các dải noise lọc bandpass {hz, q, peak, tau}; năng lượng chủ yếu 0.5–2.5 kHz
+    //   down  — cộng hưởng sau cú va, mỗi mode là [tần số Hz, thời gian tắt s, độ to]
+    //   up    — nhả phím (lúc bạn thả tay thật): {hit, modes} như trên, nhỏ hơn nhấn ~9–12 dB
+    keys: {
+      label: 'Phím cơ', defaultPreset: 'linearCrisp',
+      presets: {
+        linearCrisp: { label: 'Linear giòn', level: 1,      // linear từ tính: tiếng "tách" sạch, thân 500 Hz mỏng
+          hit: [{ hz: 150, q: 1.2, peak: 0.0799, tau: 0.025 }, { hz: 300, q: 1.2, peak: 0.0223, tau: 0.025 }, { hz: 500, q: 2.0, peak: 0.915, tau: 0.004 }, { hz: 500, q: 1.2, peak: 0.0835, tau: 0.012 }, { hz: 500, q: 1.2, peak: 0.0569, tau: 0.025 }, { hz: 1800, q: 2.0, peak: 0.678, tau: 0.004 }, { hz: 2500, q: 2.0, peak: 0.418, tau: 0.004 }, { hz: 3500, q: 2.0, peak: 0.243, tau: 0.004 }],
+          down: [[510, 0.0098, 0.0111], [1746, 0.0027, 0.228], [1939, 0.0023, 0.151], [4711, 0.0035, 0.111]],
+          up: { hit: [{ hz: 150, q: 1.2, peak: 0.0466, tau: 0.025 }, { hz: 300, q: 1.2, peak: 0.0292, tau: 0.025 }, { hz: 500, q: 2.0, peak: 0.126, tau: 0.004 }, { hz: 500, q: 1.2, peak: 0.0856, tau: 0.012 }, { hz: 800, q: 2.0, peak: 0.348, tau: 0.004 }, { hz: 1200, q: 2.0, peak: 0.288, tau: 0.004 }, { hz: 2500, q: 2.0, peak: 0.136, tau: 0.004 }, { hz: 3500, q: 2.0, peak: 0.198, tau: 0.004 }],
+                modes: [[1471, 0.0045, 0.0395], [1951, 0.0029, 0.121], [2256, 0.0025, 0.104]] } },
+        linearSoft: { label: 'Linear êm', level: 1,        // linear có foam: tiếng mềm, tròn
+          hit: [{ hz: 150, q: 1.2, peak: 0.0744, tau: 0.012 }, { hz: 150, q: 1.2, peak: 0.202, tau: 0.025 }, { hz: 300, q: 1.2, peak: 0.0501, tau: 0.025 }, { hz: 500, q: 2.0, peak: 0.853, tau: 0.004 }, { hz: 800, q: 2.0, peak: 0.594, tau: 0.004 }, { hz: 800, q: 1.2, peak: 0.0498, tau: 0.012 }, { hz: 1200, q: 2.0, peak: 0.68, tau: 0.004 }, { hz: 1800, q: 0.8, peak: 0.205, tau: 0.002 }, { hz: 2500, q: 2.0, peak: 0.869, tau: 0.004 }, { hz: 7000, q: 0.8, peak: 0.209, tau: 0.002 }],
+          down: [[135, 0.0167, 0.0173], [457, 0.0076, 0.0224], [1723, 0.002, 0.287], [2098, 0.0044, 0.204], [2408, 0.0039, 0.239]],
+          up: { hit: [{ hz: 150, q: 1.2, peak: 0.0493, tau: 0.025 }, { hz: 300, q: 1.2, peak: 0.07, tau: 0.025 }, { hz: 500, q: 1.2, peak: 0.0475, tau: 0.012 }, { hz: 800, q: 0.8, peak: 0.584, tau: 0.002 }, { hz: 800, q: 2.0, peak: 0.102, tau: 0.004 }, { hz: 1200, q: 2.0, peak: 0.284, tau: 0.004 }, { hz: 1800, q: 0.8, peak: 0.146, tau: 0.002 }, { hz: 1800, q: 2.0, peak: 0.204, tau: 0.004 }, { hz: 3500, q: 2.0, peak: 0.0403, tau: 0.004 }],
+                modes: [[1037, 0.004, 0.0312], [2555, 0.005, 0.0507], [2836, 0.0048, 0.0532]] } },
+        tactileClack: { label: 'Tactile lạch cạch', level: 1,   // tactile phổ thông, vỏ nhựa vang: thân tiếng dài
+          hit: [{ hz: 500, q: 1.2, peak: 0.164, tau: 0.025 }, { hz: 1200, q: 2.0, peak: 0.278, tau: 0.004 }, { hz: 1200, q: 1.2, peak: 0.222, tau: 0.025 }, { hz: 1800, q: 1.2, peak: 0.248, tau: 0.025 }, { hz: 7000, q: 0.8, peak: 0.263, tau: 0.002 }],
+          down: [[1605, 0.0019, 0.158], [1863, 0.0023, 0.278], [2297, 0.0024, 0.165]],
+          up: { hit: [{ hz: 800, q: 1.2, peak: 0.0369, tau: 0.025 }, { hz: 1200, q: 1.2, peak: 0.0778, tau: 0.025 }, { hz: 1800, q: 1.2, peak: 0.173, tau: 0.025 }, { hz: 3500, q: 2.0, peak: 0.181, tau: 0.004 }, { hz: 3500, q: 1.2, peak: 0.125, tau: 0.025 }],
+                modes: [[135, 0.0155, 0.0365], [3029, 0.0087, 0.0167]] } },
+      },
+    },
+    // Thiên nhiên: preset = một cảnh trong CONFIG.nature.scenes.
+    nature: {
+      label: 'Thiên nhiên', defaultPreset: 'rain',
+      presets: {
+        rain:   { label: 'Mưa' },
+        forest: { label: 'Rừng' },
+      },
+    },
+  },
+  defaultType: 'music',
+  keysCutoff: 14000,                   // Phím cơ: lowpass tổng mở gần hết
+  // Phím cơ — tiếng nhả phím: nhả sát ngay sau một lần nhấn (rollover khi gõ nhanh) thì bỏ, vì nó dính
+  // vào tiếng nhấn làm lần gõ đó nghe cao hẳn lên; gõ càng dày thì tiếng nhả càng nhỏ lại.
+  keyRelease: { maskMs: 35, fastDuck: 0.5 },
+  // Tiếng do phím gây ra phát trễ chừng này (s) so với ctx.currentTime. currentTime thường đã trôi qua
+  // khi tiếng tới bộ xử lý âm thanh: phát đúng lúc đó thì đầu tiếng bị cụt (nghe lép), thỉnh thoảng
+  // còn sai hẳn (tiếng to vọt). 4 ms chưa đủ, 8 ms đã sạch; để 10 ms cho dư.
+  keyLead: 0.01,
+  // Cảnh thiên nhiên. gain: âm lượng chung của cảnh (để các cảnh to ngang nhau)
+  // beds: lớp nền liên tục {tên: hệ số âm lượng}
+  // auto: sự kiện tự xảy ra {tên: [số lần/giây lúc yên, cộng thêm khi gõ dày nhất, mũ (mặc định 1)]}
+  //       mũ > 1: sự kiện gần như chỉ xảy ra khi gõ rất dày (vd sấm khi mưa to).
+  // idle: độ mạnh lúc không gõ (mặc định idleLevel); persist: cảnh chạy mãi làm nền, không tắt khi ngừng gõ.
+  // keys: tiếng khi gõ {sự kiện: tỉ lệ}. Phím nào cũng vậy: mỗi lần gõ bốc ngẫu nhiên một tiếng theo tỉ lệ.
+  // parts: các thành phần chỉnh được trong mục Nâng cao {tên: {label, vol mặc định, rate mặc định nếu là sự kiện tự xảy ra}}
+  //        tên = tên lớp nền / sự kiện; 'heavy' = lớp mưa nặng hạt của nền mưa. vol 0 = tắt.
+  nature: {
+    scenes: {
+      rain:   { gain: 1.8, idle: 0.1, persist: true, beds: { rain: 1 },
+                auto: { tick: [5, 80], raindrop: [0.3, 2], thunder: [0.008, 0.04, 2] },
+                link: { tick: 'rain' },          // tiếng hạt li ti đi theo thanh "Mưa"
+                keys: { raindrop: 1 },
+                parts: {
+                  rain:     { label: 'Mưa', vol: 1 },
+                  heavy:    { label: 'Mưa nặng hạt', vol: 1, hint: 'Lớp mưa to dần lên khi gõ dày' },
+                  raindrop: { label: 'Giọt mưa', vol: 1, rate: 1 },
+                  thunder:  { label: 'Sấm', vol: 1, rate: 1 },
+                } },
+      forest: { gain: 5.5, beds: {},
+                auto: { bird: [0.1, 0.2], leaf: [0.2, 1.2] },
+                keys: { leaf: 75, bird: 25 },
+                parts: {
+                  bird: { label: 'Chim hót', vol: 1, rate: 1 },
+                  leaf: { label: 'Lá', vol: 1, rate: 1 },
+                } },
+    },
+    idleLevel: 0.15,                   // ngừng gõ → cảnh lắng về mức này (rồi tắt sau layers.silenceSec)
+    minGap: 0.04,                      // khoảng tối thiểu giữa 2 tiếng do phím gây ra (s)
+  },
+  // Kiểu đệm tự chọn theo nhạc cụ: gảy → rải hợp âm (arp), ngân → bấm cả hợp âm (block).
+  compStyle: { nylon: 'arp', harp: 'arp', kalimba: 'arp', marimba: 'arp',
+               felt: 'block', rhodes: 'block', vibraphone: 'block', handpan: 'block' },
+  drums: { swing: 0.35 },              // swing mặc định: đẩy phách 8th lẻ của trống (phần của 1 nốt 16th); preset có thể đè
+  mix: {
+    key: 0.9, keyWithMelody: 0.5, melody: 0.6, comp: 0.5, bass: 0.75, perc: 0.7, pad: 0.55, master: 0.8,
+    keys: 1.15,                        // phím cơ: tiếng ngắn nên cần bus to hơn mới ngang các type khác
+    nature: 1.6,
+  },
+  melody: {
+    stepWeights: { 1: 0.55, 2: 0.30, 3: 0.09, 4: 0.06 },
+    chordToneBoost: 2.5, strongBeatBoost: 1.8,
+    phraseStartIdx: 2, phraseRise: 0.35, gravity: 2, maxPhrase: 20,
+  },
+  scheduler: { lookahead: 0.12, intervalMs: 25 },
+};
+
+/* =====================================================================
+ * 2. INPUT — chuẩn hoá phím thành sự kiện {type, char, zone, t}
+ *    normalizeKey() không đụng DOM: app desktop (Wails) phát cùng format.
+ * =================================================================== */
+const LEFT_CODES = new Set([
+  'Backquote', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5',
+  'KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG',
+  'KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB',
+]);
+
+function normalizeKey(key, code, t) {
+  // Khi bộ gõ tiếng Việt đang ghép chữ, key = "Process": suy ra từ code.
+  if (!key || key === 'Process' || key === 'Unidentified') {
+    if (/^Key[A-Z]$/.test(code)) key = code.slice(3).toLowerCase();
+    else if (/^Digit\d$/.test(code)) key = code.slice(5);
+    else if (code === 'Space') key = ' ';
+    else return null;
+  }
+  let type;
+  if (key === 'Enter') type = 'enter';
+  else if (key === 'Backspace' || key === 'Delete') type = 'backspace';
+  else if (key === ' ') type = 'space';
+  else if (key.length !== 1) return null;          // Shift, mũi tên, F1…
+  else if ('.!?…'.includes(key)) type = 'end';
+  else if (',;:'.includes(key)) type = 'pause';
+  else if (/\p{L}/u.test(key)) type = 'letter';
+  else if (/\d/.test(key)) type = 'digit';
+  else type = 'symbol';
+  return { type, char: key, zone: LEFT_CODES.has(code) ? 'left' : 'right', t };
+}
+
+// Bộ gõ tiếng Việt (Unikey, EVKey…) sửa chữ bằng cách gửi liền một loạt phím giả:
+// "dd" → Backspace + "đ", "tieng" + "s" → vài Backspace + "iếng". Các phím đó tới gần như cùng lúc.
+// Phím tới trong ECHO_MS sau phím trước được đánh dấu echo: vẫn dùng để theo dõi chữ, nhưng không
+// tính là một lần gõ mới (không phát thêm tiếng). Người gõ nhanh nhất cũng cách nhau vài chục ms.
+const ECHO_MS = 12;
+function createWebKeySource(el) {
+  const listeners = [], upListeners = [], down = new Set();
+  let lastDown = -1e9, lastUp = -1e9;
+  el.addEventListener('keydown', (e) => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    const ev = normalizeKey(e.key, e.code, e.timeStamp);
+    if (!ev) return;
+    ev.echo = e.timeStamp - lastDown < ECHO_MS;
+    lastDown = e.timeStamp;
+    down.add(e.code);
+    listeners.forEach((f) => f(ev));
+  });
+  // Thả phím: chỉ báo cho phím đã báo lúc nhấn (Phím cơ dùng để phát tiếng nhả phím đúng lúc).
+  el.addEventListener('keyup', (e) => {
+    if (!down.delete(e.code)) return;
+    const echo = e.timeStamp - lastUp < ECHO_MS;
+    lastUp = e.timeStamp;
+    if (!echo) upListeners.forEach((f) => f({ type: 'up', t: e.timeStamp }));
+  });
+  return { onKey: (f) => listeners.push(f), onKeyUp: (f) => upListeners.push(f) };
+}
+
+/* =====================================================================
+ * 3. THEORY + tiện ích ngẫu nhiên
+ * =================================================================== */
+const Theory = {
+  mtof: (m) => 440 * Math.pow(2, (m - 69) / 12),
+  pc: (n) => ((n % 12) + 12) % 12,
+  inScale: (m, cfg) => cfg.scale.includes(Theory.pc(m - cfg.tonicMidi)),
+  scaleNotes(lo, hi, cfg) {
+    const out = [];
+    for (let m = lo; m <= hi; m++) if (Theory.inScale(m, cfg)) out.push(m);
+    return out;
+  },
+  isChordTone: (m, chord, cfg) => chord.tones.includes(Theory.pc(m - cfg.tonicMidi)),
+  // Nốt thấp nhất >= lo có bậc rel (so với chủ âm); nếu vượt hi thì hạ 1 quãng tám.
+  inBand(rel, lo, hi, cfg) {
+    const m = lo + Theory.pc(cfg.tonicMidi + rel - lo);
+    return m <= hi ? m : m - 12;
+  },
+};
+
+function pickWeighted(weights, rng) {
+  let sum = 0;
+  for (const w of weights) sum += w;
+  let r = rng() * sum;
+  for (let i = 0; i < weights.length; i++) { r -= weights[i]; if (r <= 0) return i; }
+  return weights.length - 1;
+}
+function fnv1a(str) {
+  let h = 0x811c9dc5;
+  for (const ch of str) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193); }
+  return h >>> 0;
+}
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const rand = (a, b) => a + Math.random() * (b - a);
+// Buffer noise trắng; nhiều kênh độc lập → tiếng rộng (mưa).
+function makeNoise(ctx, seconds, channels = 1) {
+  const b = ctx.createBuffer(channels, Math.floor(ctx.sampleRate * seconds), ctx.sampleRate);
+  for (let c = 0; c < channels; c++) {
+    const d = b.getChannelData(c);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  return b;
+}
+
+/* =====================================================================
+ * 4. HARMONY ENGINE — vòng hợp âm chạy theo đồng hồ phách
+ * =================================================================== */
+function createHarmony(cfg) {
+  const span = 16 * cfg.barsPerChord;          // số bước 16th mỗi hợp âm
+  let section = 0, idx = 0, pos = 0;
+  let force = false, resolve = false, pendingSection = null;
+  const prog = () => cfg.progressions[section];
+  const api = {
+    get name() { return prog()[idx]; },
+    get chord() { return cfg.chords[api.name]; },
+    get pos() { return pos; },
+    // Gọi đúng 1 lần mỗi bước 16th. Trả về vị trí bước trong hợp âm và có đổi hợp âm không.
+    step() {
+      let changed = false;
+      if (pos >= span || (force && pos % 4 === 0)) {
+        if (pendingSection !== null) { section = pendingSection; pendingSection = null; idx = 0; }
+        else if (resolve && prog().includes('I')) idx = prog().indexOf('I');
+        else idx = (idx + 1) % prog().length;
+        pos = 0; force = false; resolve = false; changed = true;
+      } else if (resolve && pos > 0 && pos % 16 === 0) {
+        resolve = false;
+        const i = prog().indexOf('I');
+        if (i >= 0 && api.name !== 'I') { idx = i; pos = 0; changed = true; }
+      }
+      const p = pos; pos++;
+      return { changed, pos: p };
+    },
+    nextSection() { pendingSection = (section + 1) % cfg.progressions.length; force = true; resolve = false; },
+    requestResolve() { if (api.name !== 'I') resolve = true; },
+  };
+  return api;
+}
+
+/* =====================================================================
+ * 5. MELODY ENGINE — ngẫu nhiên có luật: đi bậc, có hướng, cadence, motif
+ * =================================================================== */
+const MOTIF_STEPS = [-2, -1, -1, -1, 1, 1, 1, 2, 2, 3];
+const MOTIF_RHYTHMS = [
+  [2, 2, 2, 2, 2, 4], [1, 1, 2, 1, 1, 2], [2, 1, 1, 2, 2, 4],
+  [3, 1, 2, 2, 3, 1], [2, 2, 4, 2, 2, 4], [1, 1, 1, 1, 2, 2],
+];
+
+function createMelodyEngine(cfg, rng = Math.random) {
+  const M = cfg.melody;
+  const notes = Theory.scaleNotes(cfg.range.melody[0], cfg.range.melody[1], cfg);
+  const n = notes.length;
+  const relIdx = (rel) => notes.map((m, i) => (Theory.pc(m - cfg.tonicMidi) === rel ? i : -1)).filter((i) => i >= 0);
+  const tonicIdx = relIdx(0), fifthIdx = relIdx(7);
+  const motifs = new Map();
+  let idx = Math.max(0, notes.indexOf(cfg.tonicMidi + 7));
+  let phrase = 0;
+  const isCT = (i, chord) => Theory.isChordTone(notes[i], chord, cfg);
+
+  function next(chord, strong, avoid) {
+    const target = Math.min(n - 2, M.phraseStartIdx + phrase * M.phraseRise);  // câu đi lên dần
+    const cands = [], w = [];
+    for (let i = 0; i < n; i++) {
+      const d = Math.abs(i - idx);
+      if (d === 0 || d > 4) continue;                     // không lặp nốt, không nhảy quá 4 bậc
+      if (avoid && avoid.has(notes[i])) continue;
+      let wt = M.stepWeights[d] * Math.exp(-((i - target) ** 2) / (2 * M.gravity ** 2));
+      if (isCT(i, chord)) wt *= strong ? M.chordToneBoost * M.strongBeatBoost : M.chordToneBoost;
+      cands.push(i); w.push(wt);
+    }
+    if (!cands.length) cands.push(idx < n - 1 ? idx + 1 : idx - 1), w.push(1);
+    idx = cands[pickWeighted(w, rng)];
+    phrase++;
+    if (phrase > M.maxPhrase) phrase = Math.floor(M.maxPhrase / 3);
+    return notes[idx];
+  }
+
+  // kind = 'full' (. ! ?) về chủ âm; 'half' (, ;) về bậc 5.
+  function cadence(kind) {
+    const targets = kind === 'full' ? tonicIdx : fifthIdx;
+    const t = targets.reduce((a, b) => (Math.abs(b - idx) < Math.abs(a - idx) ? b : a));
+    let seq = [];
+    if (t === idx) seq = [idx < n - 1 ? idx + 1 : idx - 1, idx];
+    else { let k = idx; while (k !== t) { k += Math.sign(t - idx); seq.push(k); } }
+    seq = seq.slice(-3);
+    idx = t;
+    phrase = kind === 'full' ? 0 : Math.floor(phrase / 2);
+    return seq.map((i) => notes[i]);
+  }
+
+  function nearestChordTone(k, chord) {
+    for (const d of [0, 1, -1, 2, -2]) {
+      const i = k + d;
+      if (i >= 0 && i < n && isCT(i, chord)) return i;
+    }
+    return k;
+  }
+
+  // Cùng một từ → cùng hình giai điệu; lần sau biến tấu nhẹ 1 bước.
+  function motif(word, chord) {
+    const h = fnv1a(word);
+    let m = motifs.get(word);
+    if (!m) {
+      const r = mulberry32(h);
+      const len = 3 + Math.floor(r() * 4);                  // 3–6 nốt
+      const steps = [];
+      for (let i = 1; i < len; i++) steps.push(MOTIF_STEPS[Math.floor(r() * MOTIF_STEPS.length)]);
+      const rhythm = MOTIF_RHYTHMS[Math.floor(r() * MOTIF_RHYTHMS.length)].slice(0, len);
+      m = { steps, rhythm, plays: 0 };
+      motifs.set(word, m);
+      if (motifs.size > 500) motifs.delete(motifs.keys().next().value);
+    }
+    m.plays++;
+    const steps = m.steps.slice();
+    if (m.plays > 1) {
+      const vr = mulberry32(h ^ Math.imul(m.plays, 0x9E3779B1));
+      const i = Math.floor(vr() * steps.length);
+      let s = steps[i] + (vr() < 0.5 ? -1 : 1);
+      if (s === 0) s = vr() < 0.5 ? -1 : 1;
+      steps[i] = s;
+    }
+    // Bắt đầu ở nốt hợp âm gần nốt hiện tại nhất (khác nốt hiện tại).
+    let start = -1, best = 99;
+    for (let i = 0; i < n; i++) {
+      if (i !== idx && isCT(i, chord) && Math.abs(i - idx) < best) { best = Math.abs(i - idx); start = i; }
+    }
+    if (start < 0) start = idx < n - 1 ? idx + 1 : idx - 1;
+    const seq = [start];
+    let pos16 = 0;
+    for (let j = 0; j < steps.length; j++) {
+      pos16 += m.rhythm[j];
+      let k = seq[seq.length - 1] + steps[j];
+      if (k < 0) k = -k;
+      if (k > n - 1) k = 2 * (n - 1) - k;
+      k = clamp(k, 0, n - 1);
+      if (pos16 % 4 === 0) k = nearestChordTone(k, chord);   // phách mạnh → nốt hợp âm
+      const prev = seq[seq.length - 1];
+      if (k === prev) k = prev < n - 1 ? prev + 1 : prev - 1;
+      seq.push(k);
+    }
+    idx = seq[seq.length - 1];
+    phrase += 2;
+    return seq.map((i, j) => ({ midi: notes[i], dur16: m.rhythm[j] || 2 }));
+  }
+
+  return { notes, next, cadence, motif, get current() { return notes[idx]; } };
+}
+
+/* =====================================================================
+ * 6. CLOCK — đồng hồ phách 16th dựa trên thời gian AudioContext.
+ *    Chỉ là logic thuần; ai gọi advance() cũng được (setInterval / AudioWorklet).
+ * =================================================================== */
+function createClock(cfg) {
+  let stepDur = 60 / cfg.bpm / 4;
+  let next = 0, step = 0;
+  return {
+    get stepDur() { return stepDur; },
+    // Đổi tempo: có hiệu lực từ bước 16th kế tiếp (các bước đã lên lịch giữ nguyên).
+    setBpm(bpm) { stepDur = 60 / bpm / 4; },
+    get nextTime() { return next; },
+    start(t) { next = t; step = 0; },
+    advance(now, lookahead, onStep) {
+      if (next < now - 0.25) next = now + 0.01;           // bị treo (tab ngủ) → bỏ qua, không dồn nốt
+      while (next < now + lookahead) { onStep(step, next); next += stepDur; step++; }
+    },
+    // Ô lưới 16th thứ k sau thời điểm t.
+    gridAfter(t, k = 1) {
+      let g = next;
+      while (g - stepDur > t) g -= stepDur;
+      while (g <= t) g += stepDur;
+      return g + (k - 1) * stepDur;
+    },
+    stepsFromNext: (t) => Math.round((t - next) / stepDur),
+  };
+}
+
+/* =====================================================================
+ * 7. LAYER CONTROLLER — mật độ gõ = số lớp nhạc
+ * =================================================================== */
+function createLayerController(cfg) {
+  const L = cfg.layers;
+  let level = 0, lastUpdate = 0, lastKeyAt = -1e9, started = false;
+  const on = { pad: false, bass: false, comp: false, perc: false, melody: false };
+  const offAt = { pad: -1e9, bass: -1e9, comp: -1e9, perc: -1e9, melody: -1e9 };
+  function decay(now) {
+    const dt = Math.max(0, now - lastUpdate);
+    level *= Math.exp(-dt / cfg.intensity.tau);
+    lastUpdate = now;
+  }
+  const hyst = (k) => (on[k] ? level >= L[k].off : level >= L[k].on);
+  return {
+    on,
+    get level() { return level; },
+    bump(now) { decay(now); level += cfg.intensity.perKey * (1 - level); lastKeyAt = now; started = true; },
+    // Trả về danh sách lớp vừa đổi trạng thái: [[tên, bật?], …]
+    // music = false khi đang ở type Phím cơ / Thiên nhiên → mọi lớp nhạc tắt, chỉ còn đo mật độ.
+    update(now, padEnabled, music = true) {
+      decay(now);
+      const idle = now - lastKeyAt;
+      const awake = music && idle < L.settleSec;
+      if (idle >= L.settleSec) level = Math.min(level, L.bass.off * 0.8);   // đã lắng → gõ lại thì xây lớp từ đầu
+      const want = {
+        pad: music && started && padEnabled && idle < L.silenceSec,
+        bass: awake && hyst('bass'),
+        comp: awake && hyst('comp'),
+        perc: awake && hyst('perc'),
+        melody: awake && hyst('melody'),
+      };
+      const changes = [];
+      for (const k of Object.keys(want)) {
+        if (want[k] !== on[k]) {
+          on[k] = want[k];
+          if (!want[k]) offAt[k] = now;
+          changes.push([k, want[k]]);
+        }
+      }
+      return changes;
+    },
+    // Còn phải sinh nốt không (đang bật hoặc đang fade out).
+    audible: (k, now) => on[k] || now < offAt[k] + L.rampSec * 1.5,
+    idle: (now) => now - lastKeyAt,
+    get started() { return started; },
+  };
+}
+
+/* =====================================================================
+ * 8. FX CHAIN / OUTPUT
+ *    bus → mix → lowpass động → compressor → limiter (soft clip) → volume → loa
+ *    send: delay (dotted-8th, lowpass trong vòng lặp) + reverb (IR tự sinh)
+ * =================================================================== */
+function softClipCurve(th = 0.6, size = 2048) {
+  const c = new Float32Array(size), k = (1 - th) * 0.7;
+  for (let i = 0; i < size; i++) {
+    const x = (i / (size - 1)) * 2 - 1, a = Math.abs(x);
+    c[i] = a < th ? x : Math.sign(x) * (th + k * Math.tanh((a - th) / k));
+  }
+  return c;
+}
+function makeImpulse(ctx, secs) {
+  const sr = ctx.sampleRate, len = Math.floor(sr * secs);
+  const buf = ctx.createBuffer(2, len, sr);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      const x = i / len, a = 0.25 + 0.7 * x;               // càng về sau càng tối
+      lp += (Math.random() * 2 - 1 - lp) * (1 - a);
+      const fadeIn = i < sr * 0.01 ? i / (sr * 0.01) : 1;
+      d[i] = lp * Math.exp(-6.5 * x) * fadeIn;
+    }
+  }
+  return buf;
+}
+
+function createAudioGraph(ctx, cfg) {
+  const mix = ctx.createGain(); mix.gain.value = cfg.mix.master;
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass'; lp.frequency.value = cfg.filter.maxCutoff; lp.Q.value = cfg.filter.q;
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -18; comp.knee.value = 12; comp.ratio.value = 3;
+  comp.attack.value = 0.01; comp.release.value = 0.25;
+  // Limiter = soft clip (không thêm độ trễ như DynamicsCompressor thứ hai). Trần ≈ -1.4 dBFS.
+  const limiter = ctx.createWaveShaper(); limiter.curve = softClipCurve(); limiter.oversample = 'none';
+  const vol = ctx.createGain(); vol.gain.value = 0.49;
+  mix.connect(lp); lp.connect(comp); comp.connect(limiter); limiter.connect(vol);
+  vol.connect(ctx.destination);
+
+  const reverb = ctx.createConvolver(); reverb.buffer = makeImpulse(ctx, cfg.fx.reverbSeconds);
+  const reverbSend = ctx.createGain(); reverbSend.gain.value = cfg.fx.reverbSend;
+  reverbSend.connect(reverb); reverb.connect(mix);
+
+  const delay = ctx.createDelay(2); delay.delayTime.value = (cfg.fx.delayBeats * 60) / cfg.bpm;
+  const fb = ctx.createGain(); fb.gain.value = cfg.fx.delayFeedback;
+  const tone = ctx.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = cfg.fx.delayTone;
+  const delaySend = ctx.createGain(); delaySend.gain.value = cfg.fx.delaySend;
+  delaySend.connect(delay); delay.connect(tone); tone.connect(fb); fb.connect(delay); tone.connect(mix);
+
+  const SENDS = {                                    // [delay, reverb]
+    key: [1, 1], melody: [1, 1], comp: [0.4, 0.8], bass: [0, 0.35], perc: [0, 0.3], pad: [0, 0.8],
+    keys: [0, 0.12], nature: [0, 0.3],
+  };
+  const ALWAYS_ON = ['key', 'keys'];                 // các bus khác bật/tắt theo lớp hoặc theo type
+  const buses = {};
+  for (const [name, [d, r]] of Object.entries(SENDS)) {
+    const g = ctx.createGain(); g.gain.value = ALWAYS_ON.includes(name) ? cfg.mix[name] : 0;
+    g.connect(mix);
+    if (d) { const s = ctx.createGain(); s.gain.value = d; g.connect(s); s.connect(delaySend); }
+    if (r) { const s = ctx.createGain(); s.gain.value = r; g.connect(s); s.connect(reverbSend); }
+    buses[name] = g;
+  }
+  return {
+    buses,
+    get cutoff() { return lp.frequency.value; },
+    setCutoff(hz) { lp.frequency.setTargetAtTime(hz, ctx.currentTime, 0.4); },
+    setVolume(v) { vol.gain.setTargetAtTime(v, ctx.currentTime, 0.05); },
+    setDelayBpm(bpm) { delay.delayTime.setTargetAtTime((cfg.fx.delayBeats * 60) / bpm, ctx.currentTime, 0.1); },
+    // Tắt bộ nén (ratio 1) cho Phím cơ: tiếng phím ngắn và dồn dập làm bộ nén "thở", phím to phím nhỏ.
+    // Soft clip phía sau vẫn chặn đỉnh.
+    setCompression(on) { comp.ratio.setTargetAtTime(on ? 3 : 1, ctx.currentTime, 0.05); },
+    setBusGain(name, v, rampSec) { buses[name].gain.setTargetAtTime(v, ctx.currentTime, Math.max(0.01, rampSec / 3)); },
+  };
+}
+
+/* =====================================================================
+ * 9. INSTRUMENTS — tự tổng hợp; voice pool giới hạn số nốt kêu cùng lúc
+ * =================================================================== */
+function createInstruments(ctx, graph, cfg) {
+  const A = cfg.attackMs / 1000;
+  const pool = [];                               // {start, end, param, src}
+  let transpose = cfg.transpose.default;          // nửa cung, áp ở khâu phát
+  const noise = (() => {
+    const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return b;
+  })();
+  const feltWave = ctx.createPeriodicWave(
+    new Float32Array(7), new Float32Array([0, 1, 0.42, 0.16, 0.08, 0.035, 0.015]));
+  const ksCache = new Map();
+
+  const osc = (type, f, t) => { const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); return o; };
+  const gain = (v = 0) => { const g = ctx.createGain(); g.gain.value = v; return g; };
+  const filter = (type, f, q = 0.7) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+  // Envelope gảy: attack mềm → tắt dần theo hàm mũ. Trả về thời điểm có thể dừng.
+  function pluck(g, t, peak, att, tau) {
+    const p = g.gain;
+    p.setValueAtTime(0, t); p.linearRampToValueAtTime(peak, t + att); p.setTargetAtTime(0, t + att, tau);
+    return t + att + tau * 6;
+  }
+  function decayTo(param, t, from, to, tau) { param.setValueAtTime(from, t); param.setTargetAtTime(to, t, tau); }
+  function tremolo(t, rate, depth, input, out) {
+    const tg = gain(1 - depth), lfo = osc('sine', rate, t), lg = gain(depth);
+    lfo.connect(lg); lg.connect(tg.gain); input.connect(tg); tg.connect(out);
+    return lfo;
+  }
+
+  // Dây gảy Karplus-Strong, render sẵn vào buffer, cache theo loại + cao độ.
+  //   t60: thời gian tắt (s) · smooth: độ mềm của cú gảy (nhỏ = tối, ấm)
+  //   pluckPos: vị trí gảy trên dây (0 = bỏ qua) · len: độ dài buffer (s) · peak: biên độ chuẩn hoá
+  const KS = {
+    harp:    { t60: 1.6, smooth: 0.5,  pluckPos: 0,    len: 2.2, peak: 0.6 },
+    nylon:   { t60: 2.4, smooth: 0.3,  pluckPos: 0.18, len: 2.6, peak: 0.7 },
+    upright: { t60: 1.3, smooth: 0.12, pluckPos: 0.22, len: 2.0, peak: 0.9 },
+  };
+  function ksBuffer(kind, midi) {
+    const key = kind + ':' + midi;
+    if (ksCache.has(key)) return ksCache.get(key);
+    const o = KS[kind], sr = ctx.sampleRate, f = Theory.mtof(midi), len = Math.floor(sr * o.len);
+    const buf = ctx.createBuffer(1, len, sr), y = buf.getChannelData(0);
+    const P = sr / f - 0.5, N = Math.floor(P), frac = P - N;
+    const loss = Math.pow(0.001, 1 / (f * o.t60));          // cùng T60 cho mọi cao độ
+    // Kích thích: noise lọc mềm, rồi comb theo vị trí gảy (khử một số hài → tiếng ấm hơn).
+    const ex = new Float32Array(Math.min(N + 2, len));
+    let lp = 0;
+    for (let i = 0; i < ex.length; i++) { lp += (Math.random() * 2 - 1 - lp) * o.smooth; ex[i] = lp; }
+    if (o.pluckPos) {
+      const d = Math.max(1, Math.round(N * o.pluckPos));
+      for (let i = ex.length - 1; i >= d; i--) ex[i] -= ex[i - d];
+    }
+    let pk = 1e-9;
+    for (const x of ex) pk = Math.max(pk, Math.abs(x));
+    for (let i = 0; i < ex.length; i++) y[i] = (ex[i] / pk) * o.peak;
+    for (let i = N + 2; i < len; i++) {                      // vòng lặp dây, trễ phân số
+      const a = y[i - N] * (1 - frac) + y[i - N - 1] * frac;
+      const b = y[i - N - 1] * (1 - frac) + y[i - N - 2] * frac;
+      y[i] = 0.5 * (a + b) * loss;
+    }
+    ksCache.set(key, buf);
+    return buf;
+  }
+  function bufferSrc(buf) { const s = ctx.createBufferSource(); s.buffer = buf; return s; }
+
+  // Mỗi âm sắc: (out, f, t, vel, decayScale, midi) → {amp, src[], end}
+  const TIMBRES = {
+    kalimba(out, f, t, v, ds) {
+      const amp = gain(); amp.connect(out);
+      const c = osc('sine', f, t), m = osc('sine', f * 2, t), mi = gain();
+      decayTo(mi.gain, t, f * 1.3 * v, f * 0.04, 0.035);
+      m.connect(mi); mi.connect(c.frequency); c.connect(amp);
+      return { amp, src: [c, m], end: pluck(amp, t, 0.3 * v, A, 0.42 * ds) };
+    },
+    marimba(out, f, t, v, ds) {
+      const amp = gain(); amp.connect(out);
+      const c = osc('sine', f, t), p = osc('sine', f * 4, t), pg = gain();
+      decayTo(pg.gain, t, 0.12, 0, 0.035);
+      c.connect(amp); p.connect(pg); pg.connect(amp);
+      return { amp, src: [c, p], end: pluck(amp, t, 0.32 * v, A, 0.32 * ds) };
+    },
+    vibraphone(out, f, t, v, ds) {
+      const amp = gain(); amp.connect(out);
+      const sum = gain(1), c = osc('sine', f, t), p = osc('sine', f * 4, t), pg = gain();
+      decayTo(pg.gain, t, 0.06, 0, 0.15);
+      c.connect(sum); p.connect(pg); pg.connect(sum);
+      const lfo = tremolo(t, 5, 0.22, sum, amp);
+      return { amp, src: [c, p, lfo], end: pluck(amp, t, 0.26 * v, A, 1.0 * ds) };
+    },
+    felt(out, f, t, v, ds) {
+      const amp = gain(); amp.connect(out);
+      const c = ctx.createOscillator(); c.setPeriodicWave(feltWave); c.frequency.setValueAtTime(f, t);
+      const lpf = filter('lowpass', 1800, 0.4);
+      decayTo(lpf.frequency, t, Math.min(1800, f * 5), Math.max(300, f * 1.5), 0.3);
+      c.connect(lpf); lpf.connect(amp);
+      const h = ctx.createBufferSource(); h.buffer = noise;          // tiếng búa nỉ rất nhỏ
+      const hb = filter('bandpass', 1000, 1), hg = gain();
+      decayTo(hg.gain, t, 0.02 * v, 0, 0.012);
+      h.connect(hb); hb.connect(hg); hg.connect(out);
+      return { amp, src: [c, h], end: pluck(amp, t, 0.34 * v, Math.max(A, 0.008), 0.9 * ds) };
+    },
+    handpan(out, f, t, v, ds) {
+      const amp = gain(); amp.connect(out);
+      const c = osc('sine', f, t), o2 = osc('sine', f * 2, t), o3 = osc('sine', f * 3, t);
+      decayTo(c.detune, t, 12, 0, 0.03);
+      const g2 = gain(), g3 = gain();
+      decayTo(g2.gain, t, 0.28, 0, 0.5); decayTo(g3.gain, t, 0.1, 0, 0.25);
+      c.connect(amp); o2.connect(g2); g2.connect(amp); o3.connect(g3); g3.connect(amp);
+      return { amp, src: [c, o2, o3], end: pluck(amp, t, 0.27 * v, A, 1.2 * ds) };
+    },
+    rhodes(out, f, t, v, ds) {
+      const amp = gain(); amp.connect(out);
+      const c = osc('sine', f, t), m = osc('sine', f, t), mi = gain(), sum = gain(1);
+      decayTo(mi.gain, t, f * 1.2 * v, f * 0.25, 0.35);
+      m.connect(mi); mi.connect(c.frequency); c.connect(sum);
+      const lfo = tremolo(t, 4.5, 0.12, sum, amp);
+      return { amp, src: [c, m, lfo], end: pluck(amp, t, 0.27 * v, A, 1.0 * ds) };
+    },
+    harp(out, f, t, v, ds, midi) {
+      const amp = gain(); amp.connect(out);
+      const s = bufferSrc(ksBuffer('harp', midi));
+      s.connect(amp);
+      return { amp, src: [s], end: Math.min(t + 2.15, pluck(amp, t, 0.5 * v, A, 0.8 * ds)) };
+    },
+    nylon(out, f, t, v, ds, midi) {
+      const amp = gain(); amp.connect(out);
+      const s = bufferSrc(ksBuffer('nylon', midi));
+      const body = filter('peaking', 210, 1.1); body.gain.value = 4;     // cộng hưởng thân đàn
+      const lpf = filter('lowpass', Math.min(3200, f * 8), 0.5);          // dây nylon tối, mềm
+      s.connect(body); body.connect(lpf); lpf.connect(amp);
+      return { amp, src: [s], end: Math.min(t + 2.55, pluck(amp, t, 0.85 * v, A, 1.1 * ds)) };
+    },
+  };
+
+  /* ---- voice pool ---- */
+  let padVoice = null;
+  function steal(v, t) {
+    v.param.cancelScheduledValues(t);
+    v.param.setTargetAtTime(0, t, 0.012);
+    for (const s of v.src) { try { s.stop(t + 0.08); } catch (_) { /* đã dừng */ } }
+    v.end = t + 0.08;
+  }
+  function makeRoom(t) {
+    const now = ctx.currentTime;
+    for (let i = pool.length - 1; i >= 0; i--) if (pool[i].end <= now) pool.splice(i, 1);
+    const limit = cfg.maxVoices - (padVoice ? 1 : 0);
+    let live = pool.filter((v) => v.end > t);
+    while (live.length >= limit) {
+      const oldest = live.reduce((a, b) => (b.start < a.start ? b : a));
+      steal(oldest, Math.max(t, now));                  // nốt cũ nhất tắt nhanh (30ms) thay vì cắt cụt
+      pool.splice(pool.indexOf(oldest), 1);
+      live = live.filter((v) => v !== oldest);
+    }
+  }
+  function register(t, built) {
+    for (const s of built.src) { s.start(t); s.stop(built.end); }
+    built.src[0].onended = () => built.amp.disconnect();
+    pool.push({ start: t, end: built.end, param: built.amp.gain, src: built.src });
+  }
+
+  function playMelodic(timbre, bus, midi, t, vel, ds) {
+    makeRoom(t);
+    const m = midi + transpose;
+    register(t, TIMBRES[timbre](graph.buses[bus], Theory.mtof(m), t, vel, ds, m));
+  }
+
+  function playBass(kind, midi, t, vel, dur) {
+    makeRoom(t);
+    if (kind === 'upright') {
+      // Contrabass gảy ngón: dây KS tối + một chút sine cho phần "thịch" của thân đàn.
+      const m = midi + transpose, f = Theory.mtof(m);
+      const amp = gain(), lpf = filter('lowpass', 750, 0.6);
+      const s = bufferSrc(ksBuffer('upright', m));
+      const th = osc('sine', f, t), tg = gain();
+      decayTo(tg.gain, t, 0.35, 0, 0.12);
+      s.connect(lpf); th.connect(tg); tg.connect(lpf); lpf.connect(amp); amp.connect(graph.buses.bass);
+      const p = amp.gain;
+      p.setValueAtTime(0, t); p.linearRampToValueAtTime(0.6 * vel, t + 0.008);
+      p.setTargetAtTime(0, t + dur, 0.15);                          // chặn dây ở cuối nốt
+      register(t, { amp, src: [s, th], end: Math.min(t + 1.95, t + dur + 0.9) });
+      return;
+    }
+    const f = Theory.mtof(midi + transpose), amp = gain(), lpf = filter('lowpass', 520, 0.5);
+    const s = osc('sine', f, t), tr = osc('triangle', f, t), tg = gain(0.22);
+    s.connect(lpf); tr.connect(tg); tg.connect(lpf); lpf.connect(amp); amp.connect(graph.buses.bass);
+    const p = amp.gain;
+    p.setValueAtTime(0, t); p.linearRampToValueAtTime(0.42 * vel, t + 0.015);
+    p.setTargetAtTime(0.25 * vel, t + 0.015, 0.35); p.setTargetAtTime(0, t + dur, 0.12);
+    register(t, { amp, src: [s, tr], end: t + dur + 0.8 });
+  }
+
+  /* ---- percussion (không cao độ, không vào voice pool) ---- */
+  function kick(t, v) {
+    const s = osc('sine', 110, t), amp = gain();
+    s.frequency.exponentialRampToValueAtTime(46, t + 0.12);
+    pluck(amp, t, 0.5 * v, 0.004, 0.09);
+    s.connect(amp); amp.connect(graph.buses.perc);
+    s.start(t); s.stop(t + 0.6); s.onended = () => amp.disconnect();
+  }
+  function noiseHit(t, v, type, f, q, peak, tau) {
+    const s = ctx.createBufferSource(); s.buffer = noise;
+    const b = filter(type, f, q), amp = gain();
+    pluck(amp, t, peak * v, 0.004, tau);
+    s.connect(b); b.connect(amp); amp.connect(graph.buses.perc);
+    s.start(t, Math.random() * 1.5); s.stop(t + tau * 7); s.onended = () => amp.disconnect();
+  }
+  const shaker = (t, v) => noiseHit(t, v, 'bandpass', 2600, 0.9, 0.06, 0.035);
+  const wood = (t, v) => noiseHit(t, v, 'bandpass', 1100, 2.5, 0.12, 0.018);
+
+  /* ---- bộ trống lofi: kick tròn, snare mềm như quét chổi, hat tối ---- */
+  function lofiKick(t, v) {
+    const s = osc('sine', 85, t), amp = gain();
+    s.frequency.exponentialRampToValueAtTime(42, t + 0.18);
+    pluck(amp, t, 0.55 * v, 0.005, 0.14);
+    s.connect(amp); amp.connect(graph.buses.perc);
+    s.start(t); s.stop(t + 0.9); s.onended = () => amp.disconnect();
+  }
+  function snare(t, v) {
+    noiseHit(t, v, 'bandpass', 1700, 0.7, 0.09, 0.07);
+    const s = osc('sine', 190, t), amp = gain();
+    s.frequency.exponentialRampToValueAtTime(160, t + 0.05);
+    pluck(amp, t, 0.05 * v, 0.003, 0.04);
+    s.connect(amp); amp.connect(graph.buses.perc);
+    s.start(t); s.stop(t + 0.3); s.onended = () => amp.disconnect();
+  }
+  const hat = (t, v) => noiseHit(t, v, 'bandpass', 5000, 1.2, 0.03, 0.018);
+
+  /* ---- pad nền ---- */
+  const pad = {
+    get sounding() { return !!padVoice; },
+    setChord(chord, t) {
+      pad.stop(t);
+      const amp = gain(), lpf = filter('lowpass', 850, 0.3);
+      const lfo = osc('sine', 0.06, t), lg = gain(180);
+      lfo.connect(lg); lg.connect(lpf.frequency);
+      lpf.connect(amp); amp.connect(graph.buses.pad);
+      const src = [lfo];
+      const root = Theory.inBand(chord.root, 48, 59, cfg) + transpose;
+      const r = osc('sine', Theory.mtof(root), t), rg = gain(0.09);
+      r.connect(rg); rg.connect(lpf); src.push(r);
+      for (const rel of chord.tones) {
+        const m = Theory.inBand(rel, 60, 71, cfg) + transpose;
+        for (const det of [-7, 7]) {
+          const o = osc('triangle', Theory.mtof(m), t); o.detune.value = det;
+          const g = gain(0.035); o.connect(g); g.connect(lpf); src.push(o);
+        }
+      }
+      amp.gain.setValueAtTime(0, t); amp.gain.linearRampToValueAtTime(1, t + 2.2);
+      src.forEach((s) => s.start(t));
+      padVoice = { amp, src };
+    },
+    stop(t) {
+      if (!padVoice) return;
+      const v = padVoice; padVoice = null;
+      v.amp.gain.cancelScheduledValues(t);
+      v.amp.gain.setTargetAtTime(0, t, 0.9);
+      v.src.forEach((s) => { try { s.stop(t + 6); } catch (_) {} });
+      v.src[0].onended = () => v.amp.disconnect();
+    },
+  };
+
+  return {
+    timbres: Object.keys(TIMBRES),
+    playMelodic, playBass, kick, shaker, wood, lofiKick, snare, hat, pad,
+    // Render trước buffer dây gảy để không giật khi nhấn phím đầu tiên.
+    prewarm(kind, midis) { if (KS[kind]) midis.forEach((m) => ksBuffer(kind, m + transpose)); },
+    setTranspose(n) { transpose = n; },
+  };
+}
+
+/* ---- tiện ích chung cho các nguồn âm ngắn (phím cơ, thiên nhiên) ---- */
+function createVoiceKit(ctx, out, noise) {
+  const filt = (type, f, q = 0.7) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+  // Đưa tín hiệu ra out, có thể lệch trái/phải.
+  function route(node, pan) {
+    if (!pan) { node.connect(out); return; }
+    const p = ctx.createStereoPanner(); p.pan.value = pan; node.connect(p); p.connect(out);
+  }
+  function env(g, t, peak, att, tau) {
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + att); g.gain.setTargetAtTime(0, t + att, tau);
+    return t + att + tau * 8;
+  }
+  // Tiếng noise ngắn qua một bộ lọc.
+  function burst(t, { hz, q = 1, type = 'bandpass', peak, tau, att = 0.001, pan = 0 }) {
+    const s = ctx.createBufferSource(); s.buffer = noise;
+    const b = filt(type, hz, q), g = ctx.createGain();
+    const end = env(g, t, peak, att, tau);
+    s.connect(b); b.connect(g); route(g, pan);
+    s.start(t, Math.random() * (noise.duration - 0.5)); s.stop(end);
+    s.onended = () => g.disconnect();
+  }
+  // Tiếng sine ngắn có trượt cao độ (from → to trong glide giây).
+  function tone(t, { hz, to = hz, glide = 0.03, peak, tau, att = 0.001, pan = 0 }) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    // Không trượt thì đặt tần số cố định: exponentialRamp bị lên lịch muộn (t đã qua) thỉnh thoảng
+    // làm Chrome tính sai, bắn ra một tiếng to gấp mấy lần.
+    if (to === hz) o.frequency.value = hz;
+    else { o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(to, t + glide); }
+    const end = env(g, t, peak, att, tau);
+    o.connect(g); route(g, pan);
+    o.start(t); o.stop(end);
+    o.onended = () => g.disconnect();
+  }
+  return { filt, route, env, burst, tone };
+}
+
+/* =====================================================================
+ * 9b. PHÍM CƠ — tiếng gõ phím tổng hợp: va keycap (noise lọc) + cộng hưởng + nhả phím
+ * =================================================================== */
+// Dựng tiếng một lần nhấn / nhả vào context c (AudioContext thật hoặc OfflineAudioContext).
+function keyVoices(c, out) {
+  const { burst, tone } = createVoiceKit(c, out, makeNoise(c, 2));
+  // Cộng hưởng: mỗi mode một sine tắt dần nhanh (modal synthesis).
+  const ring = (t, modes, k, lv) => { for (const [hz, tau, g] of modes) tone(t, { hz: hz * k, peak: g * lv, tau, att: 0.0004 }); };
+  // Tiếng va: các dải noise lọc.
+  const hits = (t, h, k, lv) => { for (const b of h) burst(t, { hz: b.hz * k, q: b.q, peak: b.peak * lv, tau: b.tau, att: 0.0003 }); };
+  return {
+    press(t, p, k) { hits(t, p.hit, k, p.level); ring(t, p.down, k, p.level); },
+    release(t, p, k) { hits(t, p.up.hit, k, p.level); ring(t, p.up.modes, k, p.level); },
+  };
+}
+
+// Tiếng va là noise rất ngắn, dải hẹp: mỗi lần bốc một đoạn noise ngẫu nhiên thì độ to giữa các lần
+// gõ lệch tới ~10 dB, nghe như có phím "lạc quẻ". Vì vậy mỗi preset (theo từng mức transpose) được
+// render sẵn CANDIDATES lần, giữ VARIANTS bản sát trung vị nhất (cả đỉnh lẫn năng lượng), rồi mỗi lần gõ
+// phát lại một bản — đều như bàn phím thật mà không lặp y hệt. Trong lúc đang render thì phát synth trực tiếp.
+function createKeySynth(ctx, out, cfg) {
+  const CANDIDATES = 16, VARIANTS = 4, SLOT = 0.25;      // SLOT: thời lượng mỗi bản (s), đủ cho đuôi tiếng
+  const live = keyVoices(ctx, out);
+  const cache = new Map();                              // `${tên preset}|${transpose}|press|release` → AudioBuffer[] | 'pending'
+  let transpose = 0;
+  const pitch = () => Math.pow(2, transpose / 24);     // tone dịch nhẹ (nửa mức so với nhạc)
+  const keyOf = (p, kind) => `${p.label}|${transpose}|${kind}`;
+
+  async function prepare(p, kind, k, key) {
+    cache.set(key, 'pending');
+    try {
+      const sr = ctx.sampleRate, n = Math.round(sr * SLOT);
+      const oc = new OfflineAudioContext(1, n * CANDIDATES, sr), v = keyVoices(oc, oc.destination);
+      for (let i = 0; i < CANDIDATES; i++) v[kind](i * SLOT + 0.001, p, k);
+      const all = (await oc.startRendering()).getChannelData(0);
+      const cands = [];
+      for (let i = 0; i < CANDIDATES; i++) {
+        const d = all.subarray(i * n, (i + 1) * n);
+        let pk = 0, e = 0;
+        for (let j = 0; j < Math.min(n, sr * 0.04); j++) { const a = Math.abs(d[j]); if (a > pk) pk = a; e += a * a; }
+        cands.push({ d, pk: 20 * Math.log10(pk + 1e-9), e: 10 * Math.log10(e + 1e-12) });
+      }
+      const med = (f) => cands.map((c) => c[f]).sort((a, b) => a - b)[CANDIDATES >> 1];
+      const mPk = med('pk'), mE = med('e');
+      cands.sort((a, b) => (Math.abs(a.pk - mPk) + Math.abs(a.e - mE)) - (Math.abs(b.pk - mPk) + Math.abs(b.e - mE)));
+      cache.set(key, cands.slice(0, VARIANTS).map(({ d }) => {
+        const b = ctx.createBuffer(1, n, sr); b.copyToChannel(d, 0); return b;
+      }));
+    } catch (err) {
+      cache.delete(key);                                // lỗi render: lần sau thử lại, giữa chừng vẫn có synth trực tiếp
+    }
+  }
+  let lastVariant = -1;
+  function play(kind, t, p, gain) {
+    const k = pitch(), key = keyOf(p, kind), bufs = cache.get(key);
+    if (!Array.isArray(bufs)) {
+      if (!bufs) prepare(p, kind, k, key);
+      if (gain === 1) live[kind](t, p, k);
+      else { const g = ctx.createGain(); g.gain.value = gain; g.connect(out); keyVoices(ctx, g)[kind](t, p, k); setTimeout(() => g.disconnect(), 1000); }
+      return;
+    }
+    let i = Math.floor(Math.random() * bufs.length);
+    if (i === lastVariant && bufs.length > 1) i = (i + 1) % bufs.length;   // không phát lại đúng bản vừa phát
+    lastVariant = i;
+    const s = ctx.createBufferSource(); s.buffer = bufs[i];
+    if (gain === 1) s.connect(out);
+    else { const g = ctx.createGain(); g.gain.value = gain; s.connect(g); g.connect(out); s.onended = () => g.disconnect(); }
+    s.start(t);
+  }
+  return {
+    press(t, p) { play('press', t, p, 1); },
+    // Nhả phím: gọi khi bạn thả tay thật (keyup). gain < 1: gõ dày thì tiếng nhả nhỏ lại.
+    release(t, p, gain = 1) { play('release', t, p, gain); },
+    // Render sẵn trước khi cần (khi đổi preset / transpose), để lần gõ đầu đã đều.
+    prewarm(p) { const k = pitch(); for (const kind of ['press', 'release']) { const key = keyOf(p, kind); if (!cache.has(key)) prepare(p, kind, k, key); } },
+    setTranspose(n) { transpose = n; },
+  };
+}
+
+/* =====================================================================
+ * 9c. THIÊN NHIÊN — lớp nền liên tục (mưa) + sự kiện (giọt, chim, sấm…)
+ *     Dùng cho type Thiên nhiên và cho "Âm thanh nền" dưới các type khác.
+ * =================================================================== */
+function createNature(ctx, out, cfg) {
+  const noise = makeNoise(ctx, 6, 2);
+  const { filt, burst, tone } = createVoiceKit(ctx, out, noise);
+  const N = cfg.nature;
+  let sceneName = null, beds = [], lastT = 0, transpose = 0;
+  let lastDrop = null, level = 0, lastKeySound = null;
+  const cooldown = {};                                   // sự kiện hiếm: không lặp quá dày
+  const DROP_NOTES = Theory.scaleNotes(72, 84, cfg);     // giọt nước có cao độ: pentatonic C5–C6
+
+  // Bão hoà mềm cho tiếng sấm.
+  const SAT_CURVE = (() => { const c = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; c[i] = Math.tanh(2.2 * x) / Math.tanh(2.2); } return c; })();
+  // Dựng một tiếng sấm (stereo, ~8 s): brown noise (dồn năng lượng xuống dải trầm)
+  // × rung lắc ngẫu nhiên nhanh 10–30 Hz (cái "rền", "ùng ục")
+  // × vài đợt cuộn chậm, mỗi đợt nhỏ dần (sấm vang qua các đám mây) × đuôi tắt dần.
+  function makeThunder(near) {
+    const sr = ctx.sampleRate, dur = 7 + 2 * Math.random(), len = Math.floor(sr * dur);
+    const buf = ctx.createBuffer(2, len, sr);
+    // Các đợt cuộn: thời điểm, độ to, độ rộng (giây).
+    const rolls = [{ at: near > 0.5 ? 0.05 : 0.4, amp: 1, w: near > 0.5 ? 0.35 : 0.7 }];
+    for (let i = 0, at = rolls[0].at, n = 2 + Math.floor(Math.random() * 3); i < n; i++) {
+      at += rand(0.6, 1.4);
+      rolls.push({ at, amp: rand(0.45, 0.9) * (1 - i * 0.15), w: rand(0.4, 1.0) });
+    }
+    const attack = near > 0.5 ? 0.03 : 0.35;
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      let brown = 0, mod = 0.6, target = 0.6, nextJump = 0, peak = 0, env = 0;
+      const k = 1 / (sr * 0.02);                           // làm mượt rung lắc ~20 ms
+      for (let i = 0; i < len; i++) {
+        brown = (brown + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+        if ((i & 127) === 0) {                             // đường bao tính mỗi 128 mẫu là đủ
+          const tt = i / sr;
+          if (i >= nextJump) { target = 0.25 + 0.75 * Math.random() ** 1.5; nextJump = i + sr * rand(0.03, 0.09); }
+          let slow = 0;
+          for (const r of rolls) {
+            const x = (tt - r.at) / r.w;
+            slow += r.amp * (x < 0 ? Math.exp(-x * x * 4) : Math.exp(-x * 1.2));   // dâng nhanh, tắt chậm
+          }
+          env = Math.min(1, tt / attack) * slow * Math.exp(-tt / 3.5) * Math.min(1, (dur - tt) / 0.5);
+        }
+        mod += (target - mod) * k;
+        const y = brown * mod * env;
+        d[i] = y; if (Math.abs(y) > peak) peak = Math.abs(y);
+      }
+      for (let i = 0; i < len; i++) d[i] /= peak || 1;    // chuẩn hoá: mức to do gain quyết định
+    }
+    return buf;
+  }
+  // Dựng sẵn một tiếng sấm gần và một tiếng sấm xa lúc rảnh, để lúc sấm nổ không phải dựng
+  // (dựng mất vài chục ms, làm khựng phím). Dùng xong thì dựng cái mới ngay sau đó.
+  const thunderBufs = {};
+  function prepThunder(isNear) {
+    if (thunderBufs[isNear]) return;
+    thunderBufs[isNear] = 'pending';
+    setTimeout(() => { thunderBufs[isNear] = makeThunder(isNear ? 1 : 0); }, 200);
+  }
+  function takeThunder(isNear) {
+    let b = thunderBufs[isNear];
+    if (!(b instanceof AudioBuffer)) b = makeThunder(isNear ? 1 : 0);   // chưa kịp dựng sẵn
+    thunderBufs[isNear] = null; prepThunder(isNear);
+    return b;
+  }
+
+  function loopNoise() {
+    const s = ctx.createBufferSource();
+    s.buffer = noise; s.loop = true; s.playbackRate.value = rand(0.9, 1.1);
+    s.start(ctx.currentTime, rand(0, 5));
+    return s;
+  }
+  function fader(scale) {
+    const g = ctx.createGain(); g.gain.value = 0; g.connect(out);
+    return {
+      g,
+      to(v, t, tc = 1.5) { g.gain.setTargetAtTime(v * scale, t, tc); },
+      stop(t, srcs) {
+        g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.8);
+        srcs.forEach((s) => s.stop(t + 5));
+        srcs[0].onended = () => g.disconnect();
+      },
+    };
+  }
+
+  /* ---- lớp nền: set(x) với x = độ mạnh 0..1 ---- */
+  const BEDS = {
+    rain(scale) {
+      // Hai lớp: mưa nhẹ (rì rào, sáng) luôn có; mưa nặng hạt (ào ào, trầm hơn) mở dần khi gõ dày.
+      const f = fader(scale), s = loopNoise(), hp = filt('highpass', 350, 0.5), lp = filt('lowpass', 2500, 0.4);
+      s.connect(hp); hp.connect(lp); lp.connect(f.g);
+      const heavy = fader(scale), s2 = loopNoise(), bp = filt('bandpass', 700, 0.5), lp2 = filt('lowpass', 2000, 0.5);
+      s2.connect(bp); bp.connect(lp2); lp2.connect(heavy.g);
+      return {
+        set(x, t, vol) {
+          lp.frequency.setTargetAtTime(1600 + 2600 * x, t, 1.2);
+          f.to((0.02 + 0.13 * x) * (vol.rain ?? 1), t, 2);   // lúc yên: mưa phùn rất nhỏ
+          const h = Math.max(0, (x - 0.35) / 0.65);       // dưới 0.35 chưa có mưa nặng hạt
+          lp2.frequency.setTargetAtTime(1200 + 1400 * h, t, 1.5);
+          heavy.to(0.4 * h ** 1.5 * (vol.heavy ?? 1) * (vol.rain ?? 1), t, 2.5);
+        },
+        stop(t) { f.stop(t, [s]); heavy.stop(t, [s2]); },
+      };
+    },
+  };
+
+  /* ---- các kiểu chim hót (t, v, pan) ---- */
+  let lastBird = -1;
+  // Tiếng huýt có rung nhẹ (như chim thật): sine + LFO điều tần.
+  function whistle(t, { hz, to = hz, dur, peak, pan, vib = 0, vibHz = 25 }) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), p = ctx.createStereoPanner();
+    o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    if (vib) {
+      const l = ctx.createOscillator(), lg = ctx.createGain();
+      l.frequency.value = vibHz; lg.gain.value = hz * vib;
+      l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + dur + 0.05);
+    }
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + Math.min(0.015, dur / 3));
+    g.gain.setValueAtTime(peak, t + dur * 0.6); g.gain.linearRampToValueAtTime(0, t + dur);
+    p.pan.value = pan;
+    o.connect(g); g.connect(p); p.connect(out);
+    o.start(t); o.stop(t + dur + 0.05); o.onended = () => p.disconnect();
+  }
+  const BIRDS = [
+    // Chíp chíp: 2–5 tiếng ngắn, mỗi tiếng trượt cao độ.
+    (t, v, pan) => {
+      const base = rand(2000, 2800);
+      for (let i = 0, at = t, n = 2 + Math.floor(Math.random() * 4); i < n; i++) {
+        const d = rand(0.05, 0.1), hz = base * rand(0.9, 1.1);
+        whistle(at, { hz, to: hz * rand(0.7, 1.4), dur: d, peak: 0.035 * v, pan });
+        at += d + rand(0.05, 0.1);
+      }
+    },
+    // Láy rền: chuỗi 8–14 nốt rất nhanh, đi xuống dần.
+    (t, v, pan) => {
+      let hz = rand(3200, 4000);
+      for (let i = 0, n = 8 + Math.floor(Math.random() * 7); i < n; i++) {
+        whistle(t + i * 0.045, { hz, to: hz * 0.85, dur: 0.035, peak: 0.028 * v * (1 - i * 0.03), pan });
+        hz *= 0.98;
+      }
+    },
+    // Huýt hai nốt "tuu… uýt": nốt dài rồi nốt cao hơn, có rung nhẹ.
+    (t, v, pan) => {
+      const hz = rand(1800, 2400);
+      whistle(t, { hz, to: hz * 1.02, dur: 0.28, peak: 0.032 * v, pan, vib: 0.015, vibHz: 8 });
+      whistle(t + 0.36, { hz: hz * 1.2, to: hz * 1.35, dur: 0.22, peak: 0.03 * v, pan, vib: 0.015, vibHz: 8 });
+    },
+    // Hót xuống: 4–6 tiếng "chiu" đi xuống từng bậc.
+    (t, v, pan) => {
+      let hz = rand(3000, 3600);
+      for (let i = 0, n = 4 + Math.floor(Math.random() * 3); i < n; i++) {
+        whistle(t + i * 0.14, { hz: hz * 1.15, to: hz * 0.9, dur: 0.09, peak: 0.03 * v, pan });
+        hz *= 0.9;
+      }
+    },
+    // Ríu rít kiểu hoàng yến: một tiếng dài rung nhanh, rồi vài tiếng ngắn.
+    (t, v, pan) => {
+      const hz = rand(2600, 3200);
+      whistle(t, { hz, to: hz * 1.1, dur: 0.35, peak: 0.028 * v, pan, vib: 0.06, vibHz: 30 });
+      for (let i = 0; i < 3; i++) whistle(t + 0.42 + i * 0.08, { hz: hz * 1.2, to: hz, dur: 0.05, peak: 0.025 * v, pan });
+    },
+  ];
+
+  /* ---- sự kiện ngắn ---- */
+  const EVENTS = {
+    // Hạt mưa li ti (nền): tiếng tách rất nhỏ.
+    tick(t, v) { burst(t, { hz: rand(1200, 3800), q: 1.5, peak: 0.025 * v, tau: 0.004, pan: rand(-0.8, 0.8) }); },
+    // Giọt mưa: mỗi lần một kiểu, cho đa dạng mà vẫn là "giọt mưa".
+    raindrop(t, v) {
+      const pan = rand(-0.6, 0.6);
+      switch (pickWeighted([45, 25, 15, 15], Math.random)) {
+        case 0: {   // rơi trên lá: vài tiếng lộp độp nhỏ
+          for (let i = 0, n = 2 + Math.floor(Math.random() * 3); i < n; i++) {
+            burst(t + rand(0, 0.06), { hz: rand(1500, 3500), q: 1.5, peak: 0.035 * v * rand(0.7, 1.2), tau: 0.004, pan: pan + rand(-0.2, 0.2) });
+          }
+          break;
+        }
+        case 1: {   // rơi xuống nước: giọt có cao độ (pentatonic → mưa cũng đúng giọng)
+          const choices = DROP_NOTES.filter((m) => m !== lastDrop);
+          lastDrop = choices[Math.floor(Math.random() * choices.length)];
+          const hz = Theory.mtof(lastDrop + transpose);
+          tone(t, { hz: hz * 0.8, to: hz * 1.25, glide: 0.03, peak: 0.05 * v, tau: 0.05, att: 0.003, pan });
+          break;
+        }
+        case 2:     // rơi trên mái / bậu cửa: tiếng "tọc" gỗ ngắn
+          burst(t, { hz: rand(1100, 1700), q: 3, peak: 0.05 * v, tau: 0.01, att: 0.001, pan });
+          break;
+        default: {  // rơi xuống vũng: tiếng "bloop" trầm, nhỏ
+          const hz = rand(300, 420);
+          tone(t, { hz, to: hz * rand(0.55, 0.7), glide: 0.06, peak: 0.06 * v, tau: 0.06, att: 0.004, pan });
+          burst(t, { hz: 1300, q: 0.8, peak: 0.02 * v, tau: 0.012, att: 0.002, pan });
+        }
+      }
+    },
+    // Sấm: tiếng rền dựng riêng cho từng lần (makeThunder), cộng tiếng rạch ngắn khi sấm gần.
+    // Mưa càng to (level cao) thì sấm càng gần: to hơn, sáng hơn, tới sớm hơn. Tối thiểu 12 s giữa hai lần.
+    thunder(t, v) {
+      if (t < (cooldown.thunder || 0)) return;
+      cooldown.thunder = t + 12;
+      const near = clamp(level * rand(0.7, 1.2), 0, 1);  // 0 = rất xa, 1 = gần
+      v *= 0.35 + 0.75 * near;
+      const pan = rand(-0.4, 0.4);
+      if (near > 0.5) {                                   // tiếng rạch: chuỗi tiếng nổ lách tách rất nhanh
+        for (let i = 0, at = t; i < 6; i++, at += rand(0.02, 0.06)) {
+          burst(at, { hz: rand(900, 2000), q: 0.7, peak: 0.07 * v * near * (1 - i * 0.12), tau: 0.03, att: 0.002, pan });
+        }
+      }
+      const at = t + (near > 0.5 ? 0.08 : 0.3 + 0.8 * (1 - near));   // xa thì tiếng rền tới muộn hơn
+      const s = ctx.createBufferSource(); s.buffer = takeThunder(near > 0.5);
+      const lp = filt('lowpass', 260 + 520 * near, 0.6);
+      lp.frequency.setValueAtTime(260 + 520 * near, at);
+      lp.frequency.exponentialRampToValueAtTime(180 + 120 * near, at + 6);   // tối dần như vọng ra xa
+      const body = filt('peaking', 90, 0.9); body.gain.value = 5;
+      const sat = ctx.createWaveShaper(); sat.curve = SAT_CURVE;          // thêm hài âm → loa nhỏ vẫn nghe "rền"
+      const g = ctx.createGain(); g.gain.value = 0.45 * v;
+      const p = ctx.createStereoPanner(); p.pan.value = pan;
+      s.connect(lp); lp.connect(body); body.connect(sat); sat.connect(g); g.connect(p); p.connect(out);
+      s.start(at); s.onended = () => p.disconnect();
+    },
+    // Chim hót: 5 kiểu, mỗi lần bốc một kiểu, xa và nhỏ. Tối thiểu 1.5 s giữa hai lần.
+    // Trả về false nếu chưa hết thời gian nghỉ (để phím đổi sang tiếng khác).
+    bird(t, v) {
+      if (t < (cooldown.bird || 0)) return false;
+      cooldown.bird = t + 1.5;
+      const pan = rand(-0.7, 0.7);
+      const kind = (lastBird + 1 + Math.floor(Math.random() * (BIRDS.length - 1))) % BIRDS.length;   // không lặp kiểu cũ
+      lastBird = kind;
+      BIRDS[kind](t, v, pan);
+    },
+    leaf(t, v) {
+      const pan = rand(-0.6, 0.6);
+      burst(t, { hz: 2200, q: 0.6, peak: 0.06 * v, tau: 0.02, att: 0.003, pan });
+      burst(t + 0.03, { hz: 1800, q: 0.6, peak: 0.035 * v, tau: 0.02, att: 0.003, pan });
+    },
+  };
+
+  function setScene(name, t) {
+    if (name === sceneName) return;
+    beds.forEach((b) => b.stop(t));
+    beds = [];
+    sceneName = name;
+    if (!name) return;
+    for (const [kind, scale] of Object.entries(N.scenes[name].beds)) beds.push({ kind, ...BEDS[kind](scale) });
+    if (N.scenes[name].auto.thunder) { prepThunder(true); prepThunder(false); }
+  }
+
+  return {
+    get scene() { return sceneName; },
+    setTranspose(n) { transpose = n; },
+    // Phát thử một sự kiện ngay (để nghe/kiểm thử từ console), vd play('thunder', 1, 0.9).
+    play(name, v = 1, lvl = level) { const old = level; level = lvl; delete cooldown[name]; EVENTS[name](ctx.currentTime + 0.02, v); level = old; },
+    // Gọi mỗi tick: name = cảnh cần chạy (null = tắt dần), x = độ mạnh 0..1,
+    // tw = chỉnh chi tiết của cảnh {vol: {phần: hệ số}, rate: {sự kiện: hệ số}, keys: {sự kiện: tỉ lệ khi gõ}}.
+    update(now, name, x, tw, auto = true) {
+      const dt = Math.min(0.2, Math.max(0, now - lastT)); lastT = now;
+      setScene(name, now);
+      if (!name) return;
+      level = x;
+      beds.forEach((b) => b.set(x, now, tw.vol));
+      if (!auto) return;
+      const link = N.scenes[name].link || {};
+      for (const [ev, [base, perX, pow = 1]] of Object.entries(N.scenes[name].auto)) {
+        const vol = tw.vol[ev] ?? tw.vol[link[ev]] ?? 1, rate = tw.rate[ev] ?? 1;
+        if (vol <= 0) continue;
+        // Số sự kiện trong khoảng dt (Poisson gần đúng), rải ngẫu nhiên trong 120ms tới.
+        for (let n = (base + perX * x ** pow) * rate * dt; n > 0; n--) {
+          if (Math.random() < n) EVENTS[ev](now + rand(0.03, 0.15), rand(0.6, 1) * vol);
+        }
+      }
+    },
+    // Mỗi phím bốc ngẫu nhiên một tiếng theo tỉ lệ tw.keys — phím nào cũng như nhau.
+    // Tiếng hiếm (không phải tiếng chính) không lặp hai lần liền nhau.
+    interact(ev, t, vel, tw) {
+      if (!sceneName) return;
+      // Tiếng khi gõ dùng chung thanh âm lượng với chính tiếng đó (Giọt mưa, Lá, Chim hót…).
+      const names = Object.keys(tw.keys).filter((k) => tw.keys[k] > 0 && (tw.vol[k] ?? 1) > 0);
+      if (!names.length) return;
+      const weights = names.map((k) => tw.keys[k]);
+      const main = names[weights.indexOf(Math.max(...weights))];
+      let kind = names[pickWeighted(weights, Math.random)];
+      if (kind === lastKeySound && kind !== main) kind = main;
+      const play = (k) => EVENTS[k](t, vel * (tw.vol[k] ?? 1));
+      if (play(kind) === false && kind !== main) { kind = main; play(kind); }   // chim chưa hót lại được → tiếng chính
+      lastKeySound = kind;
+    },
+  };
+}
+
+/* =====================================================================
+ * 10. ENGINE / CONDUCTOR — nối mọi thứ: phím → hòa âm/giai điệu → mật độ → synth
+ * =================================================================== */
+function createEngine(cfg) {
+  let ctx = null, graph, inst, clock, harmony, melody, layers, keySynth, nature;
+  const T = cfg.types;
+  const ROLES = ['lead', 'answer', 'comp', 'bass', 'kit'];
+  const musicPreset0 = T.music.presets[T.music.defaultPreset];
+  const state = {
+    type: cfg.defaultType,
+    // Preset đang chọn của từng type. Đổi type thì nhớ lựa chọn cũ.
+    presetOf: Object.fromEntries(Object.entries(T).map(([k, v]) => [k, v.defaultPreset])),
+    ...Object.fromEntries(ROLES.map((r) => [r, musicPreset0[r]])),
+    padEnabled: true, volume: 0.49, word: '', busyUntil: 0, pendingKeyAt: 0, lastFxAt: 0, burstSounded: false, lastKeyPressAt: -1,
+    transpose: cfg.transpose.default, maxCutoff: cfg.brightness.default,
+  };
+  // Âm lượng / tần suất từng thành phần của cảnh Thiên nhiên, lấy từ CONFIG (tính một lần mỗi cảnh).
+  const sceneMixes = {};
+  function sceneMix(name) {
+    return sceneMixes[name] ??= (() => {
+      const sc = cfg.nature.scenes[name], vol = {}, rate = {};
+      for (const [k, p] of Object.entries(sc.parts)) { vol[k] = p.vol; if (p.rate != null) rate[k] = p.rate; }
+      return { vol, rate, keys: { ...sc.keys } };
+    })();
+  }
+  const span = (lo, hi) => Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+  const BASS_NOTES = span(...cfg.range.bass), COMP_NOTES = span(...cfg.range.comp);
+  function prewarm() {
+    if (!ctx) return;
+    inst.prewarm(state.lead, melody.notes);
+    inst.prewarm(state.answer, melody.notes);
+    if (state.comp) inst.prewarm(state.comp, COMP_NOTES);
+    inst.prewarm(state.bass, BASS_NOTES);
+    keySynth.prewarm(T.keys.presets[state.presetOf.keys]);   // Phím cơ: render sẵn các bản của preset đang chọn
+  }
+  const melodicLog = [];      // {t, midi, src} sắp theo t — lead + đáp (một dòng giai điệu)
+  const compLog = [];         // nốt đệm: dùng chung ngân sách mật độ, không tính vào dòng giai điệu
+  const bassLog = [];
+  const stats = { intensity: 0, layers: {} };   // cho UI: thanh cường độ + các lớp đang bật
+  const jitter = (v) => v * (1 + (Math.random() * 2 - 1) * cfg.velocityJitter);
+
+  function ensureAudio() {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC({ latencyHint: 'interactive' });
+    graph = createAudioGraph(ctx, cfg);
+    inst = createInstruments(ctx, graph, cfg);
+    clock = createClock(cfg);
+    harmony = createHarmony(cfg);
+    melody = createMelodyEngine(cfg);
+    layers = createLayerController(cfg);
+    keySynth = createKeySynth(ctx, graph.buses.keys, cfg);
+    nature = createNature(ctx, graph.buses.nature, cfg);
+    graph.setVolume(state.volume);
+    for (const x of [inst, keySynth, nature]) x.setTranspose(state.transpose);
+    applyTempo();
+    prewarm();
+    clock.start(ctx.currentTime + 0.05);
+    ctx.resume();
+    setInterval(tick, cfg.scheduler.intervalMs);
+  }
+
+  // Tempo / swing theo preset Nhạc đang chọn.
+  const musicPreset = () => T.music.presets[state.presetOf.music];
+  const swingOf = () => musicPreset().swing ?? cfg.drums.swing;
+  function applyTempo() {
+    if (!ctx) return;
+    const bpm = musicPreset().bpm ?? cfg.bpm;
+    clock.setBpm(bpm);
+    graph.setDelayBpm(bpm);
+  }
+
+  /* ---- giới hạn mật độ nốt melody ---- */
+  function canPlace(t) {
+    // Khi lớp Đệm đang chơi, melody nhường bớt ngân sách để tổng mật độ vẫn ≤ maxNotesPerSec.
+    const compOn = state.comp && layers && layers.on.comp;
+    const minGap = 1 / (compOn ? cfg.maxNotesPerSec - cfg.compBudget : cfg.maxNotesPerSec);
+    for (const log of [melodicLog, compLog]) {
+      for (let i = log.length - 1; i >= 0; i--) {
+        const d = log[i].t - t;
+        if (Math.abs(d) < minGap) return false;
+        if (d < -minGap) break;
+      }
+    }
+    // Phách mà lớp Đệm chắc chắn sẽ chơi (chưa lên lịch) cũng coi như đã có chỗ.
+    if (compOn) {
+      const every = cfg.compStyle[state.comp] === 'block' ? 16 : 4;
+      const p = harmony.pos + (t - clock.nextTime) / clock.stepDur;
+      const tb = clock.nextTime + (Math.round(p / every) * every - harmony.pos) * clock.stepDur;
+      if (tb >= clock.nextTime && Math.abs(tb - t) < minGap) return false;
+    }
+    return true;
+  }
+  function neighbours(t) {
+    // Nốt liền trước và liền sau t (theo thời gian) — để không lặp cùng nốt liên tiếp.
+    const s = new Set();
+    let i = melodicLog.length - 1;
+    while (i >= 0 && melodicLog[i].t > t) i--;
+    if (i >= 0) s.add(melodicLog[i].midi);
+    if (i + 1 < melodicLog.length) s.add(melodicLog[i + 1].midi);
+    return s;
+  }
+  function logMelodic(t, midi, src) {
+    let i = melodicLog.length;
+    while (i > 0 && melodicLog[i - 1].t > t) i--;
+    melodicLog.splice(i, 0, { t, midi, src });
+    if (melodicLog.length > 800) melodicLog.shift();
+  }
+  // Lead (bus 'key') và Đáp (bus 'melody') cùng một dòng giai điệu, khác nhạc cụ.
+  function playMelodicAt(t, bus, vel, ds, midiOrFn, src) {
+    const midi = typeof midiOrFn === 'function' ? midiOrFn(neighbours(t)) : midiOrFn;
+    inst.playMelodic(bus === 'melody' ? state.answer : state.lead, bus, midi, t, vel, ds);
+    logMelodic(t, midi, src);
+  }
+  const isStrong = (t) => ((harmony.pos + clock.stepsFromNext(t)) % 4 + 4) % 4 === 0;
+  const speed = () => 1 - cfg.key.speedSoftening * layers.level;   // gõ nhanh → nhỏ và ngắn hơn
+
+  /* ---- xử lý phím ---- */
+  // Thả phím: chỉ Phím cơ có tiếng nhả phím.
+  function handleKeyUp() {
+    if (!ctx || state.type !== 'keys') return;
+    const now = ctx.currentTime, R = cfg.keyRelease;
+    // Nhả sát ngay sau lần nhấn kế (rollover): tiếng nhả (cao hơn) sẽ dính vào tiếng nhấn → bỏ.
+    if (now - state.lastKeyPressAt < R.maskMs / 1000) return;
+    keySynth.release(now + cfg.keyLead, T.keys.presets[state.presetOf.keys], 1 - R.fastDuck * layers.level);
+  }
+  // ev.echo = phím giả của bộ gõ tiếng Việt, tới cùng lúc với phím trước (xem ECHO_MS):
+  // cả loạt chỉ tính là một lần gõ, phát tối đa một tiếng.
+  function handleKey(ev) {
+    ensureAudio();
+    const now = ctx.currentTime;
+    if (!ev.echo) { layers.bump(now); state.burstSounded = false; }
+    const canSound = !state.burstSounded;
+    // Phím cơ: phím nào cũng kêu, đều nhau như bàn phím thật (không bỏ phím, không đổi lực).
+    if (state.type === 'keys') {
+      if (canSound) { keySynth.press(now + cfg.keyLead, T.keys.presets[state.presetOf.keys]); state.burstSounded = true; state.lastKeyPressAt = now; }
+      return;
+    }
+    if (state.type === 'nature') {
+      // Thiên nhiên: phát ngay, chỉ chặn khi dồn quá dày; gõ nhanh → nhỏ hơn.
+      if (!canSound || now - state.lastFxAt < cfg.nature.minGap) return;
+      state.lastFxAt = now; state.burstSounded = true;
+      nature.interact(ev, now + cfg.keyLead, jitter(speed()), sceneMix(state.presetOf.nature));
+      return;
+    }
+    switch (ev.type) {
+      case 'space': {
+        const w = state.word; state.word = '';
+        if (w.length >= 2) playMotif(w);
+        break;
+      }
+      case 'end': state.word = ''; playCadence('full'); break;
+      case 'pause': state.word = ''; playCadence('half'); break;
+      case 'enter': state.word = ''; harmony.nextSection(); break;
+      case 'backspace': state.word = state.word.slice(0, -1); break;
+      default:
+        if (ev.type === 'letter' || ev.type === 'digit') state.word = (state.word + ev.char.toLowerCase()).slice(-24);
+        // Loạt phím của bộ gõ (vd Backspace + "đ"): chỉ một nốt cho cả loạt.
+        if (canSound) { keyNote(ev); state.burstSounded = true; }
+    }
+  }
+
+  function keyNote(ev) {
+    const now = ctx.currentTime;
+    if (now < state.busyUntil) return;              // đang phát motif/cadence
+    if (state.pendingKeyAt > now) return;           // đã có nốt chờ trong phách → gộp
+    let t = null;
+    const asap = now + cfg.keyLead;                 // "ngay" = trễ keyLead: phát đúng currentTime thì cụt attack
+    if (canPlace(asap)) t = asap;                   // phát ngay, không quantize
+    else for (let k = 1; k <= 2 && t === null; k++) { const g = clock.gridAfter(asap, k); if (canPlace(g)) t = g; }
+    if (t === null) return;                         // quá dày → bỏ nốt, không dồn trễ
+    if (t > asap) state.pendingKeyAt = t;
+    const sp = speed();
+    playMelodicAt(t, 'key', jitter(cfg.key.velocity * sp), sp,
+      (avoid) => melody.next(harmony.chord, isStrong(t), avoid), 'key');
+  }
+
+  function firstFreeSlot(now) {
+    for (let k = 1; k <= 3; k++) { const g = clock.gridAfter(now, k); if (canPlace(g)) return g; }
+    return clock.gridAfter(now, 4);
+  }
+
+  // Phát một chuỗi nốt (motif/cadence) theo lưới; nốt nào trùng chỗ thì lùi 1 ô, vẫn trùng thì bỏ.
+  function playSequence(items, src) {
+    const now = ctx.currentTime;
+    let t = firstFreeSlot(now), prev = null;
+    for (const it of items) {
+      let at = t;
+      if (!canPlace(at)) at += clock.stepDur;
+      if (canPlace(at) && it.midi !== prev && !neighbours(at).has(it.midi)) {
+        playMelodicAt(at, 'key', it.vel, it.ds, it.midi, src);
+        prev = it.midi;
+      }
+      t = Math.max(t, at) + it.dur16 * clock.stepDur;
+    }
+    state.busyUntil = t; state.pendingKeyAt = 0;
+  }
+
+  function playMotif(word) {
+    if (ctx.currentTime < state.busyUntil) return;   // đang phát motif/cadence → không chồng
+    const boost = layers.on.melody ? 1.25 : 1;
+    playSequence(melody.motif(word, harmony.chord).map((n) => ({
+      midi: n.midi, dur16: n.dur16, ds: 1, vel: jitter(cfg.key.motifVelocity * boost * speed()),
+    })), 'motif');
+  }
+
+  function playCadence(kind) {
+    if (kind === 'full') harmony.requestResolve();
+    if (ctx.currentTime < state.busyUntil) return;
+    const notes = melody.cadence(kind);
+    playSequence(notes.map((midi, i) => {
+      const last = i === notes.length - 1;
+      return { midi, dur16: 2, ds: last ? 1.8 : 1, vel: jitter(cfg.key.motifVelocity * (last ? 0.7 : 0.9)) };
+    }), 'cadence');
+  }
+
+  /* ---- các lớp tự chơi theo phách ---- */
+  function scheduleStep(step, t) {
+    const now = ctx.currentTime;
+    const { changed, pos } = harmony.step();
+    const chord = harmony.chord;
+    if (changed && inst.pad.sounding) inst.pad.setChord(chord, t);
+    const bar = pos % 16, lv = layers.level;
+
+    if (layers.audible('bass', now)) {
+      if (bar === 0) bassNote(Theory.inBand(chord.root, ...cfg.range.bass, cfg), t, 0.9, 6);
+      else if (bar === 8 && Math.random() < 0.75) {
+        const rel = Math.random() < 0.6 ? chord.root + 7 : chord.root;
+        bassNote(Theory.inBand(rel, ...cfg.range.bass, cfg), t, 0.7, 5);
+      }
+    }
+    if (state.comp && layers.audible('comp', now)) compStep(bar, t, chord, lv);
+    if (layers.audible('perc', now)) KITS[state.kit](bar, t, lv);
+    if (layers.audible('melody', now) && t > state.busyUntil) {
+      const m = clamp((lv - cfg.layers.melody.off) / (1 - cfg.layers.melody.off), 0, 1);
+      const p = (bar % 4 === 0 ? 0.6 : bar % 2 === 0 ? 0.4 : 0.12) * (0.6 + 0.4 * m);
+      if (Math.random() < p && canPlace(t)) {
+        const sp = speed();
+        playMelodicAt(t, 'melody', jitter(0.6 * sp), sp,
+          (avoid) => melody.next(chord, bar % 4 === 0, avoid), 'melody');
+      }
+    }
+  }
+  /* ---- lớp Đệm: hợp âm ở quãng giữa-trầm, dưới melody ---- */
+  const ARP_ORDER = [0, 1, 2, 1, 0, 2, 1, 2];           // thứ tự nốt hợp âm cho 8 nốt móc đơn / ô nhịp
+  function compStep(bar, t, chord, lv) {
+    // Voicing: các nốt của hợp âm trong dải comp, xếp từ thấp lên.
+    const voicing = chord.tones.map((rel) => Theory.inBand(rel, ...cfg.range.comp, cfg)).sort((a, b) => a - b);
+    const sp = speed();
+    if (cfg.compStyle[state.comp] === 'block') {
+      // Bấm cả hợp âm ở phách 1, "và" của phách 2, thỉnh thoảng phách 4; rải nhẹ 18ms như quạt chả.
+      const hit = bar === 0 ? 0.6 : bar === 6 ? 0.45 : bar === 12 && Math.random() < 0.4 ? 0.4 : 0;
+      if (!hit || (bar !== 0 && !canPlace(t))) return;          // phách 1 luôn có hợp âm
+      voicing.forEach((m, i) => inst.playMelodic(state.comp, 'comp', m, t + i * 0.018, jitter(hit * sp), 0.8 * sp));
+      logComp(t);
+      return;
+    }
+    // Rải hợp âm (arp): gõ thưa thì nốt đen, gõ dày thì móc đơn.
+    const dense = lv >= cfg.layers.melody.off;
+    // Nốt trên phách (bar % 4 === 0) là xương sống → luôn phát; nốt lẻ phải nhường chỗ cho melody.
+    if (bar % (dense ? 2 : 4) !== 0 || (bar % 4 !== 0 && !canPlace(t))) return;
+    const m = voicing[ARP_ORDER[bar / 2] % voicing.length];
+    inst.playMelodic(state.comp, 'comp', m, t + hum(), jitter((bar % 4 === 0 ? 0.55 : 0.42) * sp), sp);
+    logComp(t);
+  }
+  function logComp(t) { compLog.push({ t }); if (compLog.length > 200) compLog.shift(); }
+
+  /* ---- bộ trống: mỗi kit là một pattern theo vị trí 16th trong ô nhịp ---- */
+  const hum = () => (Math.random() - 0.5) * 0.008;          // lệch nhịp ±4ms cho tự nhiên
+  // Phách 8th lẻ (vị trí 2, 6, 10, 14) bị đẩy trễ theo swing của preset.
+  const swingAt = (bar) => (bar % 4 === 2 ? clock.stepDur * swingOf() : 0);
+  const KITS = {
+    soft(bar, t, lv) {
+      if (bar === 0) inst.kick(t, 0.9);
+      if (bar === 8 && lv > 0.7) inst.kick(t, 0.55);
+      if (bar % 2 === 0) inst.shaker(t + swingAt(bar) + hum(), (bar % 4 === 2 ? 1 : 0.6) * (0.8 + Math.random() * 0.3));
+      else if (lv > 0.75 && Math.random() < 0.25) inst.shaker(t + hum(), 0.35);
+      if ((bar === 3 || bar === 6 || bar === 11 || bar === 14) && Math.random() < 0.2) inst.wood(t + hum(), 0.7);
+    },
+    lofi(bar, t, lv) {
+      const swing = swingAt(bar);
+      if (bar === 0) inst.lofiKick(t, 0.9);
+      if (bar === 10 && Math.random() < 0.7) inst.lofiKick(t + swing, 0.6);
+      if (bar === 7 && lv > 0.75 && Math.random() < 0.3) inst.lofiKick(t + hum(), 0.4);
+      if (bar === 4 || bar === 12) inst.snare(t + hum(), 0.8 * (0.9 + Math.random() * 0.2));
+      if (bar === 15 && Math.random() < 0.15) inst.snare(t + hum(), 0.3);          // ghost note
+      if (bar % 2 === 0) inst.hat(t + swing + hum(), (bar % 4 === 0 ? 0.6 : 1) * (0.8 + Math.random() * 0.3));
+    },
+    minimal(bar, t) {
+      if (bar % 2 === 0) inst.shaker(t + swingAt(bar) + hum(), (bar % 4 === 2 ? 0.8 : 0.5) * (0.8 + Math.random() * 0.3));
+    },
+  };
+
+  function bassNote(midi, t, vel, dur16) {
+    inst.playBass(state.bass, midi, t, jitter(vel), dur16 * clock.stepDur);
+    bassLog.push({ t, midi }); if (bassLog.length > 200) bassLog.shift();
+  }
+
+  function applyLayer(k, on, now) {
+    const ramp = cfg.layers.rampSec;
+    if (k === 'pad') {
+      if (on && !inst.pad.sounding) inst.pad.setChord(harmony.chord, now + 0.02);
+      graph.setBusGain('pad', on ? cfg.mix.pad : 0, on ? ramp : ramp * 1.5);
+      return;
+    }
+    graph.setBusGain(k, on ? cfg.mix[k] : 0, ramp);
+    if (k === 'melody') graph.setBusGain('key', on ? cfg.mix.keyWithMelody : cfg.mix.key, 1);
+  }
+
+  // Type Thiên nhiên: cảnh mạnh/nhẹ theo mật độ gõ, ngừng gõ thì lắng dần rồi tắt. Type khác: tắt.
+  let natureScene = null;
+  function updateNature(now) {
+    let scene = null, x = 0;
+    if (state.type === 'nature') {
+      const sc = cfg.nature.scenes[state.presetOf.nature];
+      if (layers.started && (sc.persist || layers.idle(now) < cfg.layers.silenceSec)) {
+        scene = state.presetOf.nature;
+        const idle = sc.idle ?? cfg.nature.idleLevel;
+        x = idle + (1 - idle) * layers.level;
+      }
+    }
+    // Âm lượng bus = mức chung của Thiên nhiên × gain riêng của cảnh.
+    if (scene && scene !== natureScene) {
+      natureScene = scene;
+      graph.setBusGain('nature', cfg.mix.nature * cfg.nature.scenes[scene].gain, 1.5);
+    }
+    nature.update(now, scene, x, scene ? sceneMix(scene) : null);
+  }
+
+  function countRecent(now) {
+    let c = 0;
+    for (const log of [melodicLog, compLog, bassLog]) {
+      for (let i = log.length - 1; i >= 0 && log[i].t > now - 1; i--) if (log[i].t <= now) c++;
+    }
+    return c;
+  }
+
+  let lastCompType = null;
+  function tick() {
+    const now = ctx.currentTime;
+    for (const [k, on] of layers.update(now, state.padEnabled, state.type === 'music')) applyLayer(k, on, now);
+    clock.advance(now, cfg.scheduler.lookahead, scheduleStep);
+    if (inst.pad.sounding && !layers.audible('pad', now)) inst.pad.stop(now);
+    updateNature(now);
+
+    // Nhạc: nốt càng dày → lowpass càng đóng. Phím cơ: mở hẳn để giữ tiếng "tách" sắc.
+    // Thiên nhiên: giữ ở mức Độ sáng, không đóng theo mật độ gõ.
+    const nps = countRecent(now);
+    const dens = clamp(Math.max(layers.level, nps / cfg.maxNotesPerSec), 0, 1);
+    const hi = state.maxCutoff, lo = hi * cfg.brightness.minRatio;
+    if (state.type !== lastCompType) { lastCompType = state.type; graph.setCompression(state.type !== 'keys'); }
+    graph.setCutoff(state.type === 'keys' ? cfg.keysCutoff
+      : state.type === 'nature' ? hi
+      : hi - (hi - lo) * Math.pow(dens, 1.3));
+
+    Object.assign(stats, { intensity: layers.level, layers: { ...layers.on } });
+  }
+
+  return {
+    stats, handleKey, handleKeyUp, ensureAudio,
+    get started() { return !!ctx; },
+    types: Object.keys(T),
+    get type() { return state.type; },
+    setType(name) { state.type = name; state.word = ''; },
+    // Preset của type đang chọn / của một type bất kỳ.
+    get preset() { return state.presetOf[state.type]; },
+    presetFor(t) { return state.presetOf[t]; },
+    // role: lead | answer | comp | bass | kit. comp = null → không có đệm.
+    role(r) { return state[r]; },
+    applyPreset(name) {
+      state.presetOf[state.type] = name;
+      if (state.type === 'keys') { prewarm(); return; }
+      if (state.type !== 'music') return;
+      const p = T.music.presets[name];
+      for (const r of ROLES) state[r] = p[r];
+      applyTempo();
+      prewarm();
+    },
+    get padEnabled() { return state.padEnabled; },
+    setPadEnabled(b) { state.padEnabled = b; },
+    get volume() { return state.volume; },
+    setVolume(v) { state.volume = v; if (ctx) graph.setVolume(v); },
+    get transpose() { return state.transpose; },
+    setTranspose(n) {
+      state.transpose = clamp(Math.round(n), cfg.transpose.min, cfg.transpose.max);
+      if (!ctx) return;
+      for (const x of [inst, keySynth, nature]) x.setTranspose(state.transpose);
+      keySynth.prewarm(T.keys.presets[state.presetOf.keys]);
+      if (inst.pad.sounding) inst.pad.setChord(harmony.chord, ctx.currentTime + 0.02);   // pad đổi giọng mượt
+      prewarm();
+    },
+    get brightness() { return state.maxCutoff; },
+    setBrightness(hz) { state.maxCutoff = clamp(hz, cfg.brightness.min, cfg.brightness.max); },
+  };
+}
+
+/* =====================================================================
+ * 11. UI — phần duy nhất (cùng Input) đụng tới DOM
+ * =================================================================== */
+const engine = createEngine(CONFIG);
+const $ = (id) => document.getElementById(id);
+const typing = $('typing');
+const LABELS = {
+  kalimba: 'Kalimba', marimba: 'Marimba', vibraphone: 'Vibraphone', felt: 'Felt piano',
+  handpan: 'Handpan', rhodes: 'Rhodes', harp: 'Harp', nylon: 'Guitar nylon',
+  sine: 'Sine mềm', upright: 'Upright bass',
+  soft: 'Mềm', lofi: 'Lofi', minimal: 'Tối giản',
+};
+
+const keySource = createWebKeySource(typing);
+keySource.onKeyUp(() => engine.handleKeyUp());
+keySource.onKey((ev) => {
+  engine.handleKey(ev);
+  $('hint').textContent = '';
+});
+document.addEventListener('pointerdown', () => engine.ensureAudio(), { once: true });
+// Bấm ra ngoài thì trả con trỏ về ô gõ — trừ khi đang dùng thanh trượt.
+document.addEventListener('pointerup', (e) => {
+  if (!e.target.closest('input')) typing.focus();
+});
+
+// Nhóm nút chọn một trong nhiều; mọi nhóm vẽ lại cùng lúc để type và preset luôn khớp nhau.
+const chipGroups = [];
+function fillChips(el, names, label, pick, title) {
+  el.replaceChildren();
+  for (const name of names) {
+    const b = document.createElement('button');
+    b.textContent = label(name);
+    b.dataset.name = name;
+    if (title) b.title = title(name);
+    b.addEventListener('click', () => { pick(name); render(); });
+    el.appendChild(b);
+  }
+}
+function chipGroup(id, names, label, pick, current, title) {
+  fillChips($(id), names, label, pick, title);
+  chipGroups.push({ el: $(id), current });
+}
+// Chú thích preset nhạc: đội hình nhạc cụ, ví dụ "Lead Felt piano · Đáp Vibraphone · Đệm Guitar nylon · …"
+function presetLineup(p) {
+  return [['Lead', p.lead], ['Đáp', p.answer], ['Đệm', p.comp], ['Bass', p.bass], ['Trống', p.kit]]
+    .map(([k, v]) => `${k} ${v ? LABELS[v] : 'không'}`).join(' · ');
+}
+const SCENE_HINTS = {
+  rain: 'Mưa làm nền liên tục; gõ là giọt mưa, gõ dày thì mưa nặng hạt, thỉnh thoảng có sấm',
+  forest: 'Lá xào xạc và chim hót (5 kiểu hót); gõ là lá xào xạc, thỉnh thoảng chim hót',
+};
+const KEY_HINTS = { linearCrisp: 'Switch linear: tiếng tách sạch, gọn', linearSoft: 'Switch linear, bàn phím có foam: mềm, tròn', tactileClack: 'Switch tactile, vỏ nhựa: lạch cạch, vang hơn' };
+function presetTitle(type, name) {
+  if (type === 'music') return presetLineup(CONFIG.types.music.presets[name]);
+  return (type === 'nature' ? SCENE_HINTS : KEY_HINTS)[name] || '';
+}
+// Hàng preset dựng lại mỗi khi đổi type.
+let presetsBuiltFor = null;
+function buildPresets() {
+  const type = engine.type;
+  if (presetsBuiltFor === type) return;
+  presetsBuiltFor = type;
+  const presets = CONFIG.types[type].presets;
+  fillChips($('presets'), Object.keys(presets), (n) => presets[n].label, (n) => engine.applyPreset(n), (n) => presetTitle(type, n));
+}
+function render() {
+  buildPresets();
+  for (const g of chipGroups) {
+    const cur = g.current();
+    for (const b of g.el.children) b.setAttribute('aria-pressed', String(b.dataset.name === cur));
+  }
+  const type = engine.type;
+  for (const el of document.querySelectorAll('[data-music]')) el.hidden = type !== 'music';
+  for (const el of document.querySelectorAll('[data-not-keys]')) el.hidden = type === 'keys';
+  saveSettings();
+}
+
+/* ---- Tự lưu lựa chọn (localStorage), mở lại trang thì khôi phục ---- */
+const SETTINGS_KEY = 'keytune.settings.v1';
+let settingsReady = false;           // chưa khôi phục xong thì chưa ghi, để không đè bản đã lưu
+function saveSettings() {
+  if (!settingsReady) return;
+  const data = {
+    type: engine.type,
+    presets: Object.fromEntries(engine.types.map((t) => [t, engine.presetFor(t)])),
+    volume: +$('volume').value, transpose: engine.transpose, brightness: engine.brightness, pad: engine.padEnabled,
+  };
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(data)); } catch { /* chế độ riêng tư / hết chỗ: bỏ qua */ }
+}
+function loadSettings() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(SETTINGS_KEY)); } catch { /* hỏng thì dùng mặc định */ }
+  if (!d || typeof d !== 'object') return;
+  // Preset có thể đã bị đổi tên / xoá ở bản mới: chỉ nhận cái còn tồn tại.
+  for (const t of engine.types) {
+    const name = d.presets?.[t];
+    if (CONFIG.types[t].presets[name]) { engine.setType(t); engine.applyPreset(name); }
+  }
+  engine.setType(CONFIG.types[d.type] ? d.type : CONFIG.defaultType);
+  if (Number.isFinite(d.volume)) $('volume').value = d.volume;
+  if (Number.isFinite(d.transpose)) engine.setTranspose(d.transpose);
+  if (Number.isFinite(d.brightness)) engine.setBrightness(d.brightness);
+  if (typeof d.pad === 'boolean') engine.setPadEnabled(d.pad);
+}
+
+chipGroup('types', engine.types, (n) => CONFIG.types[n].label, (n) => engine.setType(n), () => engine.type);
+chipGroups.push({ el: $('presets'), current: () => engine.preset });
+
+function showPad() {
+  const on = engine.padEnabled;
+  $('padToggle').setAttribute('aria-pressed', String(on));
+  $('padToggle').textContent = 'Pad nền: ' + (on ? 'bật' : 'tắt');
+}
+$('padToggle').addEventListener('click', () => { engine.setPadEnabled(!engine.padEnabled); showPad(); saveSettings(); });
+const applyVolume = () => engine.setVolume(($('volume').value / 100) ** 2);
+$('volume').addEventListener('input', () => { applyVolume(); saveSettings(); });
+
+loadSettings();
+applyVolume();
+showPad();
+
+const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+function bindSlider(id, { min, max, value }, set, show) {
+  const el = $(id), out = $(id + 'Val');
+  Object.assign(el, { min, max, value });
+  const update = () => { set(+el.value); out.textContent = show(+el.value); };
+  el.addEventListener('input', () => { update(); saveSettings(); });
+  update();
+}
+bindSlider('transpose', { ...CONFIG.transpose, value: engine.transpose }, (n) => engine.setTranspose(n),
+  (n) => `giọng ${NOTE_NAMES[Theory.pc(CONFIG.tonicMidi + n)]} (${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n)})`);
+bindSlider('brightness', { ...CONFIG.brightness, value: engine.brightness }, (hz) => engine.setBrightness(hz),
+  (hz) => `${(hz / 1000).toFixed(1)} kHz`);
+settingsReady = true;
+render();
+
+setInterval(() => {
+  if (!engine.started) return;
+  const s = engine.stats;
+  $('intensityFill').style.width = (s.intensity * 100).toFixed(1) + '%';
+  for (const li of $('layers').children) {
+    const k = li.dataset.layer;
+    li.classList.toggle('on', !!s.layers[k] && (k !== 'comp' || !!engine.role('comp')));
+  }
+}, 80);
+
+/* ---- API cho test / console ---- */
+window.keytune = {
+  CONFIG, engine, normalizeKey,
+  // Giả lập gõ: {text, cps, seconds, random}
+  simulate({ text = '', cps = 8, seconds = 10, random = false } = {}) {
+    const pool = 'asdfghjkl qwertyuiop zxcvbnm asdf jkl, qwer. ';
+    let i = 0;
+    return new Promise((resolve) => {
+      const id = setInterval(() => {
+        const ch = random ? pool[Math.floor(Math.random() * pool.length)] : text[i++ % text.length];
+        const key = ch === '\n' ? 'Enter' : ch;
+        const ev = normalizeKey(key, '', performance.now());
+        if (ev) { engine.handleKey(ev); setTimeout(() => engine.handleKeyUp(), rand(70, 130)); }   // thả phím sau ~0.1 s
+      }, 1000 / cps);
+      setTimeout(() => { clearInterval(id); resolve(); }, seconds * 1000);
+    });
+  },
+};
+</script>
+</body>
+</html>

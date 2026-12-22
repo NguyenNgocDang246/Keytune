@@ -1,0 +1,10 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "Keytune",
+  "outputfilename": "keytune",
+  "assetdir": "./frontend",
+  "wailsjsdir": "./build",
+  "author": {
+    "name": "Keytune"
+  }
+}
