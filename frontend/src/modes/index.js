@@ -1,6 +1,5 @@
 import { createMusicMode } from './music/index.js';
 import { createKeysMode } from './keys/index.js';
-import { createNatureMode } from './nature/index.js';
 
 // To add a sound type: write createXMode, add its config under config/, register it here.
 //
@@ -18,7 +17,6 @@ import { createNatureMode } from './nature/index.js';
 const FACTORIES = {
   music: createMusicMode,
   keys: createKeysMode,
-  nature: createNatureMode,
 };
 
 export function createModes(config) {

@@ -1,6 +1,6 @@
 import { createNodes } from './nodes.js';
 
-// Short sounds for the Keys and Nature modes. Also works on an OfflineAudioContext.
+// Short sounds for the Keys mode. Also works on an OfflineAudioContext.
 export function createVoiceKit(ctx, out, noise) {
   const { filter } = createNodes(ctx);
 

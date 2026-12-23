@@ -1,10 +1,9 @@
 import { music } from './music.js';
 import { keys } from './keys.js';
-import { nature } from './nature.js';
 
 export const CONFIG = {
   defaultType: 'music',
-  types: { music, keys, nature },
+  types: { music, keys },
 
   theory: { tonicMidi: 60, scale: [0, 2, 4, 7, 9] },
   transpose: { default: -5, min: -12, max: 2 },

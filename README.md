@@ -2,13 +2,13 @@
 
 Turn your typing into calm background sound.
 
-Keytune listens to your keyboard and responds with generative music, mechanical keyboard sounds or a nature soundscape. The more you type, the richer it gets; when you stop, it settles back down. It is designed to sit quietly in the background while you work.
+Keytune listens to your keyboard and responds with generative music or mechanical keyboard sounds. The more you type, the richer it gets; when you stop, it settles back down. It is designed to sit quietly in the background while you work.
 
 All audio is synthesized in real time with the Web Audio API. No samples are used.
 
 ## Features
 
-- **Three sound types.** *Music* builds a small band around your typing, *Mech keys* gives every key press a mechanical switch sound, and *Nature* turns typing into rain or a forest.
+- **Two sound types.** *Music* builds a small band around your typing, and *Mech keys* gives every key press a mechanical switch sound.
 - **System-wide on Windows.** The desktop app hears keys typed in any application. A browser version works inside its own page.
 - **Runs in the background.** Closing the window keeps Keytune in the system tray. One click turns it on or off.
 - **Private by design.** Keys are only used to trigger sound. They are never stored, logged or sent anywhere, and turning Keytune off removes the keyboard hook entirely.
@@ -43,7 +43,7 @@ Then open http://localhost:8000. While `wails dev` is running, the same frontend
 | Control | Description |
 |---|---|
 | **On / Off** | Turns Keytune off completely: the keyboard hook is removed and audio stops. The setting is remembered between launches. |
-| **Sound** | Music, Mech keys or Nature. |
+| **Sound** | Music or Mech keys. |
 | **Preset** | Variations of the selected sound. Hover over a preset for details. |
 | **Volume** | Master volume. *Pad* toggles the sustained background pad (Music only). |
 | **Pitch** | Transposes every sound type. Defaults to the key of G. |
@@ -119,17 +119,6 @@ Each press combines an impact (filtered noise bands) with a short resonance (a f
 
 Parameters live in `frontend/src/config/keys.js`.
 
-### Nature
-
-| Scene | Background | On each key | Spontaneous events |
-|---|---|---|---|
-| **Rain** (default) | Light rain that never stops, growing heavier as typing gets denser. | A raindrop, varying each time: on leaves, into water (pitched), on a roof, into a puddle. | Raindrops; thunder roughly every two minutes when calm (distant and quiet), closer and more frequent in heavy rain, at least 12 seconds apart. |
-| Forest | None | Rustling leaves (75%) or birdsong (25%). | Birds and leaves. |
-
-Birds sing five distinct songs, never repeat the previous one and keep at least 1.5 seconds apart. When typing stops, a scene settles to its `idle` level and fades out after 30 seconds, except scenes marked `persist: true` (Rain).
-
-Scenes are defined in `frontend/src/config/nature.js`; continuous beds live in `modes/nature/beds.js` and individual sounds in `modes/nature/sounds.js`.
-
 ## Architecture
 
 ```
@@ -147,7 +136,7 @@ Keytune/
       ├─ input/                  Key normalization, key sources (sources.js), Go bridge (desktop.js)
       ├─ engine/                 Shared core: AudioContext, typing intensity, scheduler tick
       ├─ audio/                  Output chain (effects, limiter) and shared audio nodes
-      ├─ modes/                  One folder per sound type: music/, keys/, nature/
+      ├─ modes/                  One folder per sound type: music/, keys/
       ├─ ui/                     Controls and persisted settings
       └─ util/                   Math and music theory helpers
 ```
@@ -194,7 +183,6 @@ These helpers are available in the page console, in the browser or under `wails 
 await keytune.simulate({ random: true, cps: 30, seconds: 15 });                   // random typing
 await keytune.simulate({ text: 'A test sentence. Another, please! ', cps: 6, seconds: 15 });
 keytune.engine.stats;                                   // typing intensity and active layers
-keytune.engine.modes.nature.play('thunder', 1, 0.9);    // play a single sound (after the first key); last argument: 0 = far, 1 = near
 ```
 
 ### Tests

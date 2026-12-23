@@ -2,8 +2,6 @@ export const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
 export const rand = (lo, hi) => lo + Math.random() * (hi - lo);
 
-export const randInt = (n) => Math.floor(Math.random() * n);
-
 export const jitter = (v, amount) => v * (1 + (Math.random() * 2 - 1) * amount);
 
 export function pickWeighted(weights, rng = Math.random) {
