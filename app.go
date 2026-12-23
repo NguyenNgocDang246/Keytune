@@ -7,6 +7,7 @@ import (
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"keytune/internal/autostart"
 	"keytune/internal/keyhook"
 )
 
@@ -27,7 +28,15 @@ func NewApp() *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-	a.tray.run(trayActions{open: a.showWindow, toggle: a.togglePower, quit: a.quit})
+	a.tray.run(trayActions{open: a.showWindow, toggle: a.togglePower, autostart: a.setAutostart, quit: a.quit})
+}
+
+func (a *App) setAutostart(on bool) error {
+	err := autostart.Set(on)
+	if err != nil {
+		runtime.LogErrorf(a.ctx, "autostart: %v", err)
+	}
+	return err
 }
 
 // SetListening turns the system-wide hook on or off. Off removes it, so no key is read at all.

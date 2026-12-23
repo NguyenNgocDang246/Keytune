@@ -3,10 +3,14 @@ package main
 import (
 	"embed"
 	"log"
+	"os"
+	"slices"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+
+	"keytune/internal/autostart"
 )
 
 //go:embed all:frontend
@@ -20,6 +24,7 @@ func main() {
 		Height:           470,
 		MinWidth:         520,
 		MinHeight:        420,
+		StartHidden:      slices.Contains(os.Args[1:], autostart.Flag),
 		BackgroundColour: &options.RGBA{R: 0x12, G: 0x14, B: 0x17, A: 0xff},
 		AssetServer:      &assetserver.Options{Assets: assets},
 		OnStartup:        app.startup,

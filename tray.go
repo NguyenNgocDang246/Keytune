@@ -6,6 +6,8 @@ import (
 	"sync"
 
 	"fyne.io/systray"
+
+	"keytune/internal/autostart"
 )
 
 var (
@@ -17,6 +19,7 @@ var (
 
 type trayActions struct {
 	open, toggle, quit func()
+	autostart          func(on bool) error
 }
 
 // tray is the icon in the notification area, the way back to Keytune while its window is hidden.
@@ -42,6 +45,7 @@ func (t *tray) build(act trayActions) {
 	systray.SetOnTapped(func() { go act.open() })
 	open := systray.AddMenuItem("Open Keytune", "")
 	toggle := systray.AddMenuItem("", "")
+	startup := systray.AddMenuItemCheckbox("Start with Windows", "", autostart.Enabled())
 	systray.AddSeparator()
 	quit := systray.AddMenuItem("Quit", "")
 
@@ -52,6 +56,16 @@ func (t *tray) build(act trayActions) {
 				act.open()
 			case <-toggle.ClickedCh:
 				act.toggle()
+			case <-startup.ClickedCh:
+				on := !startup.Checked()
+				if act.autostart(on) != nil {
+					continue
+				}
+				if on {
+					startup.Check()
+				} else {
+					startup.Uncheck()
+				}
 			case <-quit.ClickedCh:
 				act.quit()
 			}

@@ -56,9 +56,13 @@ The bar at the bottom shows typing density; in Music it also shows which layers 
 Closing the window hides it; Keytune keeps running with an icon in the system tray. Windows may place new icons in the overflow area (the **^** arrow), from which you can drag it to the taskbar.
 
 - **Left-click** the tray icon to open the window.
-- **Right-click** for the menu: *Open Keytune*, *Turn off* / *Turn on* and *Quit*.
+- **Right-click** for the menu: *Open Keytune*, *Turn off* / *Turn on*, *Start with Windows* and *Quit*.
 - The icon turns grey while Keytune is off.
 - *Quit* in the tray menu is the only way to exit completely.
+
+*Start with Windows* is off by default. When it is ticked, Keytune starts when you sign in, straight to the tray without opening its window, and sounds from the first key. It adds a `Keytune` entry under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, which Task Manager's *Startup* tab can also disable.
+
+Windows remembers a tray icon you dragged to the taskbar by the path of the executable, so keep running the same `keytune.exe`. The `wails dev` build is a different executable and gets its own icon setting.
 
 ### Typing in Vietnamese
 
@@ -133,6 +137,7 @@ Keytune/
 ├─ main.go, app.go, wails.json   Desktop shell: Wails window, key hook bridge, on/off, close-to-tray
 ├─ tray.go                       System tray icon and menu
 ├─ internal/keyhook/             System-wide keyboard hook (Windows: WH_KEYBOARD_LL)
+├─ internal/autostart/           Start with Windows (HKCU Run key)
 ├─ build/appicon.png, windows/   App and tray icons generated from frontend/icon.svg
 └─ frontend/                     UI and all audio (Web Audio), shared by desktop and browser
    ├─ index.html, style.css, icon.svg
