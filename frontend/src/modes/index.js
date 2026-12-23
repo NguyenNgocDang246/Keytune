@@ -1,5 +1,5 @@
-import { createMusicMode } from './music/index.js';
 import { createKeysMode } from './keys/index.js';
+import { createPopMode } from './pop/index.js';
 
 // To add a sound type: write createXMode, add its config under config/, register it here.
 //
@@ -14,8 +14,10 @@ import { createKeysMode } from './keys/index.js';
 //   compress?                      false = bypass the master compressor
 //   status?()                      merged into engine.stats for the UI
 //   leave?()                       called when switching to another type
+//   debug?                         for the debug panel: { state?() → {label: text}, actions?: [{ label, run(), pressed?(), group? }] }
+//                                  Notable events go to the panel's log with trace.emit(tag, text) (debug/trace.js).
 const FACTORIES = {
-  music: createMusicMode,
+  pop: createPopMode,
   keys: createKeysMode,
 };
 

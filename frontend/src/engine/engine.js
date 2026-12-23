@@ -14,7 +14,7 @@ export function createEngine(config, modes) {
     brightness: config.brightness.default,
     burstSounded: false,
   };
-  let stats = { intensity: 0, layers: {} };
+  let stats = { intensity: 0 };
   let audio = null, compressionFor = null, suspendTimer = 0;
 
   const activeMode = () => modes[state.type];
@@ -46,7 +46,7 @@ export function createEngine(config, modes) {
     }
     const hi = state.brightness, lo = hi * config.brightness.minRatio;
     output.setCutoff(mode.cutoff(now, hi, lo));
-    stats = { intensity: intensity.level, layers: {}, ...mode.status?.() };
+    stats = { intensity: intensity.level, ...mode.status?.() };
   }
 
   // A burst of echo keys (Vietnamese IME) counts as one key press and makes at most one sound.

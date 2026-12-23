@@ -58,7 +58,6 @@ export function createOutput(ctx, config) {
     fade: (bus, value, rampSec) => smooth(bus.gain, value, Math.max(0.01, rampSec / 3)),
     setCutoff: (hz) => smooth(lowpass.frequency, hz, 0.4),
     setVolume: (v) => smooth(volume.gain, v, 0.05),
-    setDelayBpm: (bpm) => smooth(delay.delayTime, (fx.delayBeats * 60) / bpm, 0.1),
     setCompression: (on) => smooth(compressor.ratio, on ? 3 : 1, 0.05),
   };
 }

@@ -1,14 +1,14 @@
 # Keytune
 
-Turn your typing into calm background sound.
+Turn your typing into playful sound.
 
-Keytune listens to your keyboard and responds with generative music or mechanical keyboard sounds. The more you type, the richer it gets; when you stop, it settles back down. It is designed to sit quietly in the background while you work.
+Keytune listens to your keyboard and answers every key with a playful one-shot sound or a mechanical switch sound. It is designed to run in the background while you work.
 
 All audio is synthesized in real time with the Web Audio API. No samples are used.
 
 ## Features
 
-- **Two sound types.** *Music* builds a small band around your typing, and *Mech keys* gives every key press a mechanical switch sound.
+- **Two sound types.** *Pop* fires a random playful sound (bubbles, bells, bleeps…) for each key, and *Mech keys* gives every key press a mechanical switch sound.
 - **System-wide on Windows.** The desktop app hears keys typed in any application. A browser version works inside its own page.
 - **Runs in the background.** Closing the window keeps Keytune in the system tray. One click turns it on or off.
 - **Private by design.** Keys are only used to trigger sound. They are never stored, logged or sent anywhere, and turning Keytune off removes the keyboard hook entirely.
@@ -43,13 +43,13 @@ Then open http://localhost:8000. While `wails dev` is running, the same frontend
 | Control | Description |
 |---|---|
 | **On / Off** | Turns Keytune off completely: the keyboard hook is removed and audio stops. The setting is remembered between launches. |
-| **Sound** | Music or Mech keys. |
+| **Sound** | Pop or Mech keys. |
 | **Preset** | Variations of the selected sound. Hover over a preset for details. |
-| **Volume** | Master volume. *Pad* toggles the sustained background pad (Music only). |
+| **Volume** | Master volume. |
 | **Pitch** | Transposes every sound type. Defaults to the key of G. |
 | **Brightness** | Ceiling of the master low-pass filter: lower is warmer, higher is brighter. Not used by Mech keys. |
 
-The bar at the bottom shows typing density; in Music it also shows which layers are playing.
+The bar at the bottom shows typing density.
 
 ### Running in the background
 
@@ -66,46 +66,21 @@ Windows remembers a tray icon you dragged to the taskbar by the path of the exec
 
 ### Typing in Vietnamese
 
-Input methods such as Unikey and EVKey rewrite characters by sending a burst of synthetic keys (`dd` becomes Backspace followed by `đ`). Keys that arrive within 12 ms of the previous one (`CONFIG.echoMs`) are treated as part of the same press: they still update the word being tracked, but the whole burst makes a single sound. This applies to both the desktop and browser versions.
+Input methods such as Unikey and EVKey rewrite characters by sending a burst of synthetic keys (`dd` becomes Backspace followed by `đ`). Keys that arrive within 12 ms of the previous one (`CONFIG.echoMs`) are treated as part of the same press, so the whole burst makes a single sound. This applies to both the desktop and browser versions.
 
 ## Sound types
 
-### Music
+### Pop
 
-Each key plays a soft melody note; words, punctuation and line breaks shape the phrase.
+Every key fires a short, playful one-shot picked at random from the bank, never the same sound twice in a row. All keys are equal. Pitched sounds take a random note of the pentatonic scale, so any mix stays consonant. The faster you type, the softer and shorter the sounds get, and the big ones (stabs, drops, whooshes) become rarer. All sounds are synthesized.
 
-| Key | Effect |
+| Preset | Sounds |
 |---|---|
-| Letters, digits, symbols | Plays a melody note immediately. Notes move stepwise through the current chord and never repeat. |
-| Space | Plays a motif derived from the word just typed. The same word always yields the same melodic shape, with slight variation. |
-| `.` `!` `?` | Full cadence: the melody resolves to the tonic and the harmony returns to I on the next bar. |
-| `,` `;` `:` | Half cadence: the melody comes to rest on the fifth. |
-| Enter | Starts a new section with the next chord progression. |
-| Backspace | Removes a character from the current word without playing a note. |
+| **Bubbles** (default) | Bubble, pop, boing, wood block, clap, shaker, kalimba, marimba, tom, chord stab. |
+| Glass | FM bell, crystal ping, wind chimes, singing bowl, droplet, celesta, sparkle, glimmer, whoosh. |
+| Synth | Bleep, zap, laser, arp, saw stab, sub drop, riser, blip, ring-mod robot, kick + hat. |
 
-Layers join as typing density increases: Pad from the first key, Bass at 0.25, Chords at 0.35, Drums at 0.45 and Answer at 0.60. After 8 seconds without typing only the pad remains; after 30 seconds the music stops.
-
-| Role | What it plays |
-|---|---|
-| **Lead** | The main voice, driven directly by your keys: notes, motifs and cadences. |
-| **Answer** | An automatic counter-melody that continues the lead's line on a different instrument. Joins when typing is dense. |
-| **Chords** | Harmony in the low-middle register. Plucked instruments (guitar, harp, kalimba, marimba) arpeggiate; sustained ones (Rhodes, felt piano, vibraphone, handpan) play block chords. |
-| **Bass** | Root and fifth of the current chord. |
-| **Drums** | Soft, Lofi or Minimal kit. |
-
-| Preset | Lead | Answer | Chords | Bass | Drums |
-|---|---|---|---|---|---|
-| **Jazz** (default) | Felt piano | Vibraphone | Nylon guitar (arpeggiated) | Upright | Lofi |
-| Lofi | Vibraphone | Kalimba | Rhodes (block chords) | Upright | Lofi |
-| Acoustic | Nylon guitar | Marimba | Harp (arpeggiated) | Upright | Minimal |
-| Zen | Handpan | Kalimba | Harp (arpeggiated) | Soft sine | Minimal |
-| Café | Felt piano | Nylon guitar | Rhodes (block chords) | Upright | Soft |
-
-The whole band shares one note-density budget. While Chords are playing, the melody gives up `compBudget` (1.5) notes per second and upcoming chord hits are reserved in advance, so the total never exceeds `maxNotesPerSec`.
-
-Nylon guitar, harp and upright bass use Karplus-Strong string synthesis (`modes/music/instruments/strings.js`). Their waveforms are pre-rendered when a preset is selected, so key presses never stall.
-
-Presets are defined in `frontend/src/config/music.js`.
+Banks and weights live in `frontend/src/config/pop.js`, the sounds in `frontend/src/modes/pop/voices.js`. The master filter follows **Brightness** at twice its value.
 
 ### Mech keys
 
@@ -136,9 +111,10 @@ Keytune/
       ├─ input/                  Key normalization, key sources (sources.js), Go bridge (desktop.js)
       ├─ engine/                 Shared core: AudioContext, typing intensity, scheduler tick
       ├─ audio/                  Output chain (effects, limiter) and shared audio nodes
-      ├─ modes/                  One folder per sound type: music/, keys/
+      ├─ modes/                  One folder per sound type: pop/, keys/
+      ├─ debug/                  Console helpers, debug panel and its event log
       ├─ ui/                     Controls and persisted settings
-      └─ util/                   Math and music theory helpers
+      └─ util/                   Math and scale helpers
 ```
 
 ### Data flow
@@ -166,23 +142,36 @@ The engine and the UI pick up the new type automatically.
 | `theory.tonicMidi`, `theory.scale` | `config/index.js` | Tonic (C) and scale (major pentatonic). |
 | `transpose` | `config/index.js` | **Pitch** slider range; default −5 (key of G). |
 | `brightness` | `config/index.js` | **Brightness** slider: master low-pass ceiling. |
-| `intensity` | `config/index.js` | Increment per key, decay rate, settle and silence times. |
+| `intensity` | `config/index.js` | Increment per key, decay rate and settle time. |
 | `echoMs` | `config/index.js` | Window for merging IME key bursts. |
-| `progressions`, `bpm`, `barsPerChord` | `config/music.js` | Chord progressions and default tempo (presets may override it). |
-| `maxNotesPerSec`, `maxVoices` | `config/music.js` | Maximum note density and polyphony. |
-| `layers` | `config/music.js` | Density thresholds at which each layer joins. |
-| `buses` | `config/music.js` | Level and delay/reverb sends per role. |
+| `presets`, `maxVoices`, `dense*` | `config/pop.js` | Pop banks and sound weights, polyphony, how fast typing softens and thins the sounds. |
 
 ## Development
 
-### Debugging in the browser console
+### Debug mode
 
-These helpers are available in the page console, in the browser or under `wails dev`:
+```sh
+wails build -debug -o keytune-debug.exe    # produce build/bin/keytune-debug.exe
+```
+
+The debug build opens a taller window titled *Keytune (debug)* with a **Debug** panel under the controls:
+
+- **State:** sound and preset, audio state, typing intensity; in Pop, the bank, the last sound and note, and how many sounds are ringing.
+- **Test:** simulated typing (`Type 20 s`, `Type fast 20 s`, `Stop typing`), `Clear log`.
+- **Listen** (Pop): one button per sound of the current bank, plus `All` and `Stop`.
+- **Log:** recent events, such as the sounds played from **Listen**.
+
+DevTools are enabled (right-click → *Inspect*). The panel also appears under `wails dev` and in the browser with `?debug` (http://localhost:8000/?debug). Only one Keytune runs at a time, so quit the regular `keytune.exe` from the tray before starting the debug build; otherwise launching it just brings the regular window back.
+
+To add to the panel, a mode provides `debug: { state(), actions }` (see `modes/index.js`), and code anywhere logs events with `trace.emit(tag, text)` from `debug/trace.js`. Outside debug mode `trace.emit` returns at once.
+
+These helpers are available in the page console in every build:
 
 ```js
 await keytune.simulate({ random: true, cps: 30, seconds: 15 });                   // random typing
 await keytune.simulate({ text: 'A test sentence. Another, please! ', cps: 6, seconds: 15 });
-keytune.engine.stats;                                   // typing intensity and active layers
+keytune.stopSimulate();
+keytune.engine.stats;                                   // typing intensity
 ```
 
 ### Tests

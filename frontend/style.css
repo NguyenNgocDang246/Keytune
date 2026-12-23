@@ -32,11 +32,19 @@ input[type=range] { accent-color: var(--accent); width: 160px; }
 .meter { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .bar { flex: 1 1 200px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
 .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .15s linear; }
-.layers { list-style: none; display: flex; gap: 14px; margin: 0; padding: 0; font-size: 13px; color: var(--muted); }
-.layers li::before {
-  content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px;
-  border-radius: 50%; background: var(--line); transition: background .3s;
-}
-.layers li.on { color: var(--text); }
-.layers li.on::before { background: var(--accent); }
 [hidden] { display: none !important; }
+
+.debug { border-top: 1px solid var(--line); padding-top: 12px; font-size: 13px; }
+.debug summary { color: var(--muted); cursor: pointer; }
+.debug dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; margin: 10px 0 12px; }
+.debug dt { color: var(--muted); }
+.debug dd { margin: 0; font-variant-numeric: tabular-nums; }
+.debug-actions { display: flex; flex-direction: column; gap: 8px; }
+.debug-actions .row { flex-wrap: nowrap; align-items: baseline; }
+.debug-actions .chips { flex: 1; }
+.debug ol {
+  list-style: none; margin: 12px 0 0; padding: 8px 10px; height: 220px; overflow: auto;
+  background: var(--panel); border-radius: 6px; font: 12px/1.6 ui-monospace, Consolas, monospace;
+}
+.debug time { display: inline-block; min-width: 4em; margin-right: 1em; text-align: right; color: var(--muted); }
+.debug .tag { display: inline-block; min-width: 6em; color: var(--accent); }

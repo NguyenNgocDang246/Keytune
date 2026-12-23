@@ -10,12 +10,6 @@ export function scaleNotes(lo, hi, theory) {
   return notes;
 }
 
-export const isChordTone = (midi, chord, theory) => chord.tones.includes(pitchClass(midi - theory.tonicMidi));
-
-// Lowest note >= lo at degree rel above the tonic; an octave lower if that exceeds hi.
-export function inBand(rel, lo, hi, theory) {
-  const m = lo + pitchClass(theory.tonicMidi + rel - lo);
-  return m <= hi ? m : m - 12;
-}
-
 export const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+
+export const noteName = (midi) => NOTE_NAMES[pitchClass(midi)] + (Math.floor(midi / 12) - 1);

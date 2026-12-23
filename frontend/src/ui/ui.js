@@ -5,9 +5,8 @@ import { loadSettings, saveSettings } from './settings.js';
 const $ = (id) => document.getElementById(id);
 
 export function startUI(engine, config, keyStream, sources) {
-  const music = engine.modes.music;
   const hint = $('hint'), volume = $('volume');
-  const powerButton = $('power'), padButton = $('padToggle');
+  const powerButton = $('power');
   const typesEl = $('types'), presetsEl = $('presets');
   const { desktop } = sources;
   let ready = false, typed = false, presetsBuiltFor = null;
@@ -43,7 +42,6 @@ export function startUI(engine, config, keyStream, sources) {
       volume: +volume.value,
       transpose: engine.transpose,
       brightness: engine.brightness,
-      pad: music.padEnabled,
     });
   }
 
@@ -58,7 +56,6 @@ export function startUI(engine, config, keyStream, sources) {
     if (Number.isFinite(d.volume)) volume.value = d.volume;
     if (Number.isFinite(d.transpose)) engine.setTranspose(d.transpose);
     if (Number.isFinite(d.brightness)) engine.setBrightness(d.brightness);
-    if (typeof d.pad === 'boolean') music.setPadEnabled(d.pad);
     setPower(d.enabled !== false);
   }
 
@@ -100,14 +97,8 @@ export function startUI(engine, config, keyStream, sources) {
     buildPresets();
     markPressed(typesEl, engine.type);
     markPressed(presetsEl, engine.preset);
-    for (const el of document.querySelectorAll('[data-only]')) el.hidden = el.dataset.only !== engine.type;
     for (const el of document.querySelectorAll('[data-not]')) el.hidden = el.dataset.not === engine.type;
     save();
-  }
-
-  function showPad() {
-    padButton.setAttribute('aria-pressed', String(music.padEnabled));
-    padButton.textContent = 'Pad: ' + (music.padEnabled ? 'on' : 'off');
   }
 
   function bindSlider(id, { min, max, value }, set, show) {
@@ -122,9 +113,8 @@ export function startUI(engine, config, keyStream, sources) {
     const text = currentHint();
     if (hint.textContent !== text) hint.textContent = text;
     if (!engine.started) return;
-    const { intensity, layers } = engine.enabled ? engine.stats : { intensity: 0, layers: {} };
+    const intensity = engine.enabled ? engine.stats.intensity : 0;
     $('intensityFill').style.width = (intensity * 100).toFixed(1) + '%';
-    for (const li of $('layers').children) li.classList.toggle('on', !!layers[li.dataset.layer]);
   }
 
   const applyVolume = () => engine.setVolume((volume.value / 100) ** 2);
@@ -134,12 +124,10 @@ export function startUI(engine, config, keyStream, sources) {
   // The click is a page gesture, so audio can start here even before the first key.
   powerButton.addEventListener('click', () => { setPower(!engine.enabled); engine.ensureAudio(); });
   sources.onToggleRequest(() => setPower(!engine.enabled));
-  padButton.addEventListener('click', () => { music.setPadEnabled(!music.padEnabled); showPad(); save(); });
   volume.addEventListener('input', () => { applyVolume(); save(); });
 
   restore();
   applyVolume();
-  showPad();
   bindSlider('transpose', { ...config.transpose, value: engine.transpose }, (n) => engine.setTranspose(n), keyName);
   bindSlider('brightness', { ...config.brightness, value: engine.brightness }, (hz) => engine.setBrightness(hz),
     (hz) => `${(hz / 1000).toFixed(1)} kHz`);

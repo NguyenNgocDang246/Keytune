@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <link rel="icon" href="icon.svg">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Keytune — music from your keyboard</title>
+<title>Keytune — sound from your keyboard</title>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="src/main.js"></script>
 </head>
@@ -23,7 +23,6 @@
     <div class="row">
       <span class="label">Volume</span>
       <input id="volume" type="range" min="0" max="100" value="70" aria-label="Volume">
-      <button id="padToggle" data-only="music" aria-pressed="true">Pad: on</button>
     </div>
     <div class="row" title="Shifts the pitch of every sound type">
       <span class="label">Pitch</span>
@@ -37,10 +36,6 @@
 
   <section class="meter">
     <div class="bar" title="Typing density"><div id="intensityFill"></div></div>
-    <ul class="layers" id="layers" data-only="music">
-      <li data-layer="pad">Pad</li><li data-layer="bass">Bass</li><li data-layer="comp">Chords</li>
-      <li data-layer="drums">Drums</li><li data-layer="answer">Answer</li>
-    </ul>
   </section>
 </main>
 </body>

@@ -41,8 +41,3 @@ export function pluck(g, t, peak, attack, tau) {
   p.setTargetAtTime(0, t + attack, tau);
   return t + attack + tau * 6;
 }
-
-export function decayTo(param, t, from, to, tau) {
-  param.setValueAtTime(from, t);
-  param.setTargetAtTime(to, t, tau);
-}
