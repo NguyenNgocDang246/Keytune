@@ -1,21 +1,20 @@
-import { createVoiceKit } from '../../audio/voice-kit.js';
-import { makeNoise } from '../../audio/nodes.js';
+import { createKit } from '../../audio/kit.js';
 
 const CANDIDATES = 16, VARIANTS = 4, SLOT_SEC = 0.25;
 
 // One press/release rendered into context c (AudioContext or OfflineAudioContext):
 // impact = filtered noise bands; resonance = a few fast-decaying sines (modal synthesis).
-function keyVoices(c, out) {
-  const { burst, tone } = createVoiceKit(c, out, makeNoise(c, 2));
-  const ring = (t, modes, k, lv) => {
-    for (const [hz, tau, g] of modes) tone(t, { hz: hz * k, peak: g * lv, tau, att: 0.0004 });
+function keyVoices(c) {
+  const { tone, hiss } = createKit(c, { tail: 8 });
+  const ring = (out, t, modes, k, lv) => {
+    for (const [hz, tau, g] of modes) tone(out, { hz: hz * k, t, peak: g * lv, tau, att: 0.0004 });
   };
-  const hits = (t, bands, k, lv) => {
-    for (const b of bands) burst(t, { hz: b.hz * k, q: b.q, peak: b.peak * lv, tau: b.tau, att: 0.0003 });
+  const hits = (out, t, bands, k, lv) => {
+    for (const b of bands) hiss(out, { hz: b.hz * k, q: b.q, t, peak: b.peak * lv, tau: b.tau, att: 0.0003 });
   };
   return {
-    press(t, p, k) { hits(t, p.hit, k, p.level); ring(t, p.down, k, p.level); },
-    release(t, p, k) { hits(t, p.up.hit, k, p.level); ring(t, p.up.modes, k, p.level); },
+    press(out, t, p, k) { hits(out, t, p.hit, k, p.level); ring(out, t, p.down, k, p.level); },
+    release(out, t, p, k) { hits(out, t, p.up.hit, k, p.level); ring(out, t, p.up.modes, k, p.level); },
   };
 }
 
@@ -23,10 +22,10 @@ function keyVoices(c, out) {
 // the few takes closest to the median are kept and rotated: even like a real keyboard, never identical.
 // While rendering, the live synth plays instead.
 export function createKeySynth(ctx, out) {
-  const live = keyVoices(ctx, out);
+  const live = keyVoices(ctx);
   const cache = new Map();
   let transpose = 0, lastVariant = -1;
-  const pitch = () => Math.pow(2, transpose / 24);
+  const pitch = () => Math.pow(2, transpose / 12);
   const cacheKey = (p, kind) => `${p.label}|${transpose}|${kind}`;
 
   async function render(p, kind, k, key) {
@@ -34,8 +33,8 @@ export function createKeySynth(ctx, out) {
     try {
       const sr = ctx.sampleRate, n = Math.round(sr * SLOT_SEC);
       const oc = new OfflineAudioContext(1, n * CANDIDATES, sr);
-      const voices = keyVoices(oc, oc.destination);
-      for (let i = 0; i < CANDIDATES; i++) voices[kind](i * SLOT_SEC + 0.001, p, k);
+      const voices = keyVoices(oc);
+      for (let i = 0; i < CANDIDATES; i++) voices[kind](oc.destination, i * SLOT_SEC + 0.001, p, k);
       const all = (await oc.startRendering()).getChannelData(0);
       cache.set(key, pickTypical(all, n, sr).map((d) => {
         const b = ctx.createBuffer(1, n, sr);
@@ -52,7 +51,7 @@ export function createKeySynth(ctx, out) {
     const dest = gain === 1 ? out : gainTo(gain);
     if (!Array.isArray(buffers)) {
       if (!buffers) render(p, kind, k, key);
-      (gain === 1 ? live : keyVoices(ctx, dest))[kind](t, p, k);
+      live[kind](dest, t, p, k);
       return;
     }
     let i = Math.floor(Math.random() * buffers.length);

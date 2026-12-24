@@ -1,113 +1,92 @@
 import { createOutput } from '../audio/output.js';
 import { createIntensity } from './intensity.js';
-import { startTicker } from './ticker.js';
-import { clamp } from '../util/math.js';
 
-// What every sound type shares: AudioContext, output chain, typing intensity, the tick.
-// Everything type-specific lives in a mode (see modes/index.js).
+// The sound side: one sound per press/release signal. It does not know where the signals come from.
+// What every sound type shares lives here (AudioContext, output chain, typing density); the rest is in modes/.
 export function createEngine(config, modes) {
-  const state = {
-    enabled: true,
-    type: config.defaultType,
-    volume: config.output.volume,
-    transpose: config.transpose.default,
-    brightness: config.brightness.default,
-    burstSounded: false,
-  };
-  let stats = { intensity: 0 };
-  let audio = null, compressionFor = null, suspendTimer = 0;
+  const intensity = createIntensity(config.intensity);
+  let enabled = true, type = config.defaultType;
+  let volume = 0, transpose = config.transpose.default, brightness = config.brightness.default;
+  let audio = null, suspendTimer = 0;
 
-  const activeMode = () => modes[state.type];
+  const mode = () => modes[type];
+  const pitchOf = (t) => transpose * config.types[t].pitchFollow;
+  const now = () => audio.ctx.currentTime;
 
   function ensureAudio() {
-    if (!state.enabled) return;
+    if (!enabled) return;
     if (audio) {
       if (audio.ctx.state === 'suspended') audio.ctx.resume();
       return;
     }
     const ctx = new AudioContext({ latencyHint: 'interactive' });
-    audio = { ctx, output: createOutput(ctx, config), intensity: createIntensity(config.intensity) };
-    audio.output.setVolume(state.volume);
-    for (const mode of Object.values(modes)) mode.start(audio, state.transpose);
+    audio = { ctx, output: createOutput(ctx, config) };
+    for (const [t, m] of Object.entries(modes)) m.start(audio, pitchOf(t));
+    applyVolume();
+    applyMaster();
     ctx.resume();
-    startTicker(config.scheduler.intervalMs, tick);
   }
 
-  function tick() {
-    const { ctx, output, intensity } = audio;
-    const now = ctx.currentTime;
-    intensity.update(now);
-    for (const [type, mode] of Object.entries(modes)) mode.tick?.(now, type === state.type);
-
-    const mode = activeMode();
-    if (compressionFor !== state.type) {
-      compressionFor = state.type;
-      output.setCompression(mode.compress !== false);
-    }
-    const hi = state.brightness, lo = hi * config.brightness.minRatio;
-    output.setCutoff(mode.cutoff(now, hi, lo));
-    stats = { intensity: intensity.level, ...mode.status?.() };
+  function applyVolume() {
+    audio?.output.setVolume(enabled ? volume : 0);
   }
 
-  // A burst of echo keys (Vietnamese IME) counts as one key press and makes at most one sound.
-  function handleKey(ev) {
-    if (!state.enabled) return;
-    ensureAudio();
-    const now = audio.ctx.currentTime;
-    if (!ev.echo) {
-      audio.intensity.bump(now);
-      state.burstSounded = false;
-    }
-    if (activeMode().keyDown(ev, now, !state.burstSounded)) state.burstSounded = true;
-  }
-
-  function handleKeyUp() {
-    if (audio && state.enabled) activeMode().keyUp?.(audio.ctx.currentTime);
-  }
-
-  // Off fades out, then stops the audio clock: nothing plays or uses CPU until it is turned back on.
-  function setEnabled(on) {
-    state.enabled = on;
+  function applyMaster() {
     if (!audio) return;
-    clearTimeout(suspendTimer);
-    audio.output.setVolume(on ? state.volume : 0);
-    if (on) audio.ctx.resume();
-    else suspendTimer = setTimeout(() => audio.ctx.suspend(), 250);
+    const t = config.types[type];
+    audio.output.setCompression(t.compress);
+    audio.output.setCutoff(t.brightnessFollow ? brightness * t.brightnessFollow : t.cutoff);
   }
 
   return {
-    modes,
-    get stats() { return stats; },
     types: Object.keys(modes),
-    handleKey,
-    handleKeyUp,
+
+    press() {
+      if (!enabled) return;
+      ensureAudio();
+      const t = now();
+      intensity.bump(t);
+      mode().keyDown(t + config.keyLead);
+    },
+    release() {
+      if (!enabled || !audio) return;
+      const t = now();
+      mode().keyUp?.(t + config.keyLead, intensity.levelAt(t));
+    },
+
     ensureAudio,
-    get enabled() { return state.enabled; },
-    setEnabled,
-    get started() { return !!audio; },
-    // 'suspended' = the browser blocks audio until the user clicks the page.
+    // Off fades out, then stops the audio clock: nothing plays or uses CPU until it is turned back on.
+    setEnabled(on) {
+      enabled = on;
+      if (!audio) return;
+      clearTimeout(suspendTimer);
+      applyVolume();
+      if (on) audio.ctx.resume();
+      else suspendTimer = setTimeout(() => audio.ctx.suspend(), 250);
+    },
+    // 'suspended' while on = the WebView blocks audio until the window is clicked.
     get audioState() { return audio?.ctx.state ?? 'none'; },
+    get intensity() { return audio ? intensity.levelAt(now()) : 0; },
 
-    get type() { return state.type; },
-    setType(type) {
-      activeMode().leave?.();
-      state.type = type;
+    get type() { return type; },
+    setType(t) {
+      type = t;
+      applyMaster();
     },
-    get preset() { return activeMode().preset; },
-    presetFor: (type) => modes[type].preset,
-    applyPreset(name, type = state.type) { modes[type].applyPreset(name); },
-
-    get volume() { return state.volume; },
-    setVolume(v) {
-      state.volume = v;
-      if (state.enabled) audio?.output.setVolume(v);
+    get preset() { return mode().preset; },
+    get modeDebug() { return mode().debug ?? {}; },
+    applyPreset(t, name) { modes[t].applyPreset(name); },
+    setVolume(gain) {
+      volume = gain;
+      applyVolume();
     },
-    get transpose() { return state.transpose; },
     setTranspose(n) {
-      state.transpose = clamp(Math.round(n), config.transpose.min, config.transpose.max);
-      if (audio) for (const mode of Object.values(modes)) mode.setTranspose(state.transpose);
+      transpose = n;
+      if (audio) for (const [t, m] of Object.entries(modes)) m.setTranspose(pitchOf(t));
     },
-    get brightness() { return state.brightness; },
-    setBrightness(hz) { state.brightness = clamp(hz, config.brightness.min, config.brightness.max); },
+    setBrightness(hz) {
+      brightness = hz;
+      applyMaster();
+    },
   };
 }

@@ -11,7 +11,8 @@ import (
 	"keytune/internal/keyhook"
 )
 
-// App forwards every system-wide key press to the frontend as a "key" event while listening is on.
+// App wires the desktop parts together; none of them knows the others.
+// Key signals go to the frontend as "key:down" / "key:up" events, with nothing about which key.
 // Closing the window only hides it: Keytune keeps running in the tray until "Quit" is chosen there.
 type App struct {
 	ctx      context.Context
@@ -28,7 +29,13 @@ func NewApp() *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-	a.tray.run(trayActions{open: a.showWindow, toggle: a.togglePower, autostart: a.setAutostart, quit: a.quit})
+	a.tray.run(trayActions{
+		open:         a.showWindow,
+		toggle:       a.togglePower,
+		quit:         a.quit,
+		autostartOn:  autostart.Enabled(),
+		setAutostart: a.setAutostart,
+	})
 }
 
 func (a *App) setAutostart(on bool) error {
@@ -39,8 +46,8 @@ func (a *App) setAutostart(on bool) error {
 	return err
 }
 
-// SetListening turns the system-wide hook on or off. Off removes it, so no key is read at all.
-func (a *App) SetListening(on bool) error {
+// SetPower is called by the frontend, which keeps the on/off setting. Off removes the hook, so no key is read at all.
+func (a *App) SetPower(on bool) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.tray.setOn(on)
@@ -55,8 +62,12 @@ func (a *App) SetListening(on bool) error {
 	if a.stopHook != nil {
 		return nil
 	}
-	stop, err := keyhook.Start(func(e keyhook.Event) {
-		runtime.EventsEmit(a.ctx, "key", e)
+	stop, err := keyhook.Start(func(up bool) {
+		event := "key:down"
+		if up {
+			event = "key:up"
+		}
+		runtime.EventsEmit(a.ctx, event)
 	})
 	if err != nil {
 		runtime.LogErrorf(a.ctx, "keyhook: %v", err)
@@ -90,6 +101,6 @@ func (a *App) quit() {
 }
 
 func (a *App) shutdown(context.Context) {
-	a.SetListening(false)
+	a.SetPower(false)
 	a.tray.stop()
 }

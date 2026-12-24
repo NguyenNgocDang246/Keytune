@@ -9,16 +9,12 @@ export function createOutput(ctx, config) {
   lowpass.frequency.value = output.cutoff;
   lowpass.Q.value = output.q;
   const compressor = ctx.createDynamicsCompressor();
-  compressor.threshold.value = -18;
-  compressor.knee.value = 12;
-  compressor.ratio.value = 3;
-  compressor.attack.value = 0.01;
-  compressor.release.value = 0.25;
+  for (const [name, value] of Object.entries(output.compressor)) compressor[name].value = value;
   // Soft clip as the limiter: a second DynamicsCompressor would add ~6 ms of latency.
   const limiter = ctx.createWaveShaper();
-  limiter.curve = softClipCurve();
+  limiter.curve = softClipCurve(output.softClip);
   limiter.oversample = 'none';
-  const volume = gainNode(output.volume);
+  const volume = gainNode(0);
   chain(mix, lowpass, compressor, limiter, volume, ctx.destination);
 
   const reverb = ctx.createConvolver();
@@ -27,7 +23,7 @@ export function createOutput(ctx, config) {
   chain(reverbSend, reverb, mix);
 
   const delay = ctx.createDelay(2);
-  delay.delayTime.value = (fx.delayBeats * 60) / fx.delayBpm;
+  delay.delayTime.value = fx.delaySeconds;
   const feedback = gainNode(fx.delayFeedback);
   const delayTone = ctx.createBiquadFilter();
   delayTone.type = 'lowpass';
@@ -42,9 +38,9 @@ export function createOutput(ctx, config) {
     return g;
   }
 
-  function addBus(sends, startGain = 0) {
+  function addBus(sends, gain) {
     const [toDelay, toReverb] = sends;
-    const bus = gainNode(startGain);
+    const bus = gainNode(gain);
     bus.connect(mix);
     if (toDelay) chain(bus, gainNode(toDelay), delaySend);
     if (toReverb) chain(bus, gainNode(toReverb), reverbSend);
@@ -55,10 +51,9 @@ export function createOutput(ctx, config) {
 
   return {
     addBus,
-    fade: (bus, value, rampSec) => smooth(bus.gain, value, Math.max(0.01, rampSec / 3)),
     setCutoff: (hz) => smooth(lowpass.frequency, hz, 0.4),
     setVolume: (v) => smooth(volume.gain, v, 0.05),
-    setCompression: (on) => smooth(compressor.ratio, on ? 3 : 1, 0.05),
+    setCompression: (on) => smooth(compressor.ratio, on ? output.compressor.ratio : 1, 0.05),
   };
 }
 
@@ -66,7 +61,7 @@ function chain(...nodes) {
   for (let i = 0; i < nodes.length - 1; i++) nodes[i].connect(nodes[i + 1]);
 }
 
-function softClipCurve(threshold = 0.6, size = 2048) {
+function softClipCurve(threshold, size = 2048) {
   const curve = new Float32Array(size), k = (1 - threshold) * 0.7;
   for (let i = 0; i < size; i++) {
     const x = (i / (size - 1)) * 2 - 1, a = Math.abs(x);

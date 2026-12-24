@@ -3,7 +3,7 @@ import { createKeySynth } from './key-synth.js';
 // Every key sounds, evenly, like a real keyboard: no dropped keys, no velocity changes. Release plays on key up.
 export function createKeysMode(config) {
   const keys = config.types.keys;
-  let preset = keys.defaultPreset, synth = null, intensity = null, lastPressAt = -1;
+  let preset = keys.defaultPreset, synth = null, lastPressAt = -1;
   const current = () => keys.presets[preset];
 
   return {
@@ -14,10 +14,8 @@ export function createKeysMode(config) {
     },
 
     start(audio, transpose) {
-      intensity = audio.intensity;
-      synth = createKeySynth(audio.ctx, audio.output.addBus(keys.bus.sends, keys.bus.gain));
-      synth.setTranspose(transpose);
-      synth.prewarm(current());
+      synth = createKeySynth(audio.ctx, audio.output.addBus(keys.sends, keys.gain));
+      this.setTranspose(transpose);
     },
 
     setTranspose(n) {
@@ -25,21 +23,15 @@ export function createKeysMode(config) {
       synth.prewarm(current());
     },
 
-    keyDown(ev, now, canSound) {
-      if (!canSound) return false;
-      synth.press(now + config.keyLead, current());
-      lastPressAt = now;
-      return true;
+    keyDown(t) {
+      synth.press(t, current());
+      lastPressAt = t;
     },
 
-    keyUp(now) {
+    keyUp(t, density) {
       const { maskMs, fastDuck } = keys.release;
-      if (now - lastPressAt < maskMs / 1000) return;
-      synth.release(now + config.keyLead, current(), 1 - fastDuck * intensity.level);
+      if (t - lastPressAt < maskMs / 1000) return;
+      synth.release(t, current(), 1 - fastDuck * density);
     },
-
-    // Lowpass almost fully open, compressor off: rapid key clicks make it pump, so keys come out uneven.
-    cutoff: () => keys.cutoff,
-    compress: false,
   };
 }

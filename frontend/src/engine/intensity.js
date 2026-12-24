@@ -1,24 +1,15 @@
-// Typing intensity 0..1: each key adds to it, it decays over time. A long pause drops it so typing builds up again.
-export function createIntensity({ perKey, tau, settleSec, settleLevel }) {
-  let level = 0, lastUpdate = 0, lastKeyAt = -1e9;
+// Typing density 0..1, computed when read: no timer needed.
+export function createIntensity({ perKey, tau }) {
+  let level = 0, at = 0;
 
-  function decay(now) {
-    level *= Math.exp(-Math.max(0, now - lastUpdate) / tau);
-    lastUpdate = now;
-  }
+  const levelAt = (now) => level * Math.exp(-Math.max(0, now - at) / tau);
 
   return {
-    get level() { return level; },
-
+    levelAt,
     bump(now) {
-      decay(now);
-      level += perKey * (1 - level);
-      lastKeyAt = now;
-    },
-
-    update(now) {
-      decay(now);
-      if (now - lastKeyAt >= settleSec) level = Math.min(level, settleLevel);
+      const l = levelAt(now);
+      level = l + perKey * (1 - l);
+      at = now;
     },
   };
 }

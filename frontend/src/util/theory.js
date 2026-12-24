@@ -2,7 +2,7 @@ export const mtof = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
 
 export const pitchClass = (n) => ((n % 12) + 12) % 12;
 
-export const inScale = (midi, theory) => theory.scale.includes(pitchClass(midi - theory.tonicMidi));
+const inScale = (midi, theory) => theory.scale.includes(pitchClass(midi - theory.tonicMidi));
 
 export function scaleNotes(lo, hi, theory) {
   const notes = [];

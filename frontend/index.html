@@ -22,13 +22,13 @@
     <div class="row"><span class="label">Preset</span><div class="chips" id="presets"></div></div>
     <div class="row">
       <span class="label">Volume</span>
-      <input id="volume" type="range" min="0" max="100" value="70" aria-label="Volume">
+      <input id="volume" type="range" aria-label="Volume">
     </div>
-    <div class="row" title="Shifts the pitch of every sound type">
+    <div class="row" title="Shifts the pitch; each sound type follows it by its own amount">
       <span class="label">Pitch</span>
       <input id="transpose" type="range" step="1" aria-label="Pitch"> <span id="transposeVal" class="val"></span>
     </div>
-    <div class="row" data-not="keys" title="Master filter ceiling: lower is warmer, higher is brighter (not used by Mech keys)">
+    <div class="row" id="brightnessRow" title="Master filter ceiling: lower is warmer, higher is brighter">
       <span class="label">Brightness</span>
       <input id="brightness" type="range" step="100" aria-label="Brightness"> <span id="brightnessVal" class="val"></span>
     </div>

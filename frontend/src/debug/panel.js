@@ -1,20 +1,17 @@
-import { trace } from './trace.js';
-
-const LOG_ROWS = 40;
 const NONE = [];
 
-// Debug panel under the main controls: state, test actions and recent events.
+// Debug panel under the main controls: sound state and test actions.
 // actions: [{ label, run(), pressed?(), group? }], one row per group; the selected mode's own `debug` comes after them.
 export function mountPanel(engine, actions) {
   const root = document.createElement('details');
   root.className = 'debug';
   root.open = true;
-  root.innerHTML = '<summary>Debug</summary><dl></dl><div class="debug-actions"></div><ol></ol>';
+  root.innerHTML = '<summary>Debug</summary><dl></dl><div class="debug-actions"></div>';
   document.querySelector('.app').appendChild(root);
-  const [stateEl, actionsEl, logEl] = [root.querySelector('dl'), root.querySelector('.debug-actions'), root.querySelector('ol')];
-  let shown = [], actionsFor = null, loggedCount = -1;
+  const [stateEl, actionsEl] = [root.querySelector('dl'), root.querySelector('.debug-actions')];
+  let shown = [], actionsFor = null;
 
-  const modeDebug = () => engine.modes[engine.type].debug ?? {};
+  const modeDebug = () => engine.modeDebug;
 
   // A mode may hand out a different list (e.g. per preset): rebuild whenever it does.
   function buildActions() {
@@ -47,11 +44,10 @@ export function mountPanel(engine, actions) {
   }
 
   function renderState() {
-    const { intensity } = engine.stats;
     const rows = {
       Sound: `${engine.type} · ${engine.preset}`,
       Audio: engine.audioState,
-      Intensity: intensity.toFixed(2),
+      Intensity: engine.intensity.toFixed(2),
       ...modeDebug().state?.(),
     };
     stateEl.replaceChildren(...Object.entries(rows).flatMap(([k, v]) => {
@@ -62,20 +58,6 @@ export function mountPanel(engine, actions) {
     }));
   }
 
-  function renderLog() {
-    if (loggedCount === trace.count) return;
-    loggedCount = trace.count;
-    logEl.replaceChildren(...trace.events.slice(-LOG_ROWS).reverse().map((e) => {
-      const li = document.createElement('li');
-      li.innerHTML = '<time></time><span class="tag"></span><span></span>';
-      const [time, tag, text] = li.children;
-      time.textContent = e.at.toFixed(1);
-      tag.textContent = e.tag;
-      text.textContent = e.text;
-      return li;
-    }));
-  }
-
   function render() {
     if (!root.open) return;
     buildActions();
@@ -83,7 +65,6 @@ export function mountPanel(engine, actions) {
       if (action.pressed) button.setAttribute('aria-pressed', String(!!action.pressed()));
     }
     renderState();
-    renderLog();
   }
 
   root.addEventListener('toggle', render);

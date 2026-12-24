@@ -2,20 +2,18 @@ import { createKeysMode } from './keys/index.js';
 import { createPopMode } from './pop/index.js';
 
 // To add a sound type: write createXMode, add its config under config/, register it here.
+// Its config also says how it uses the shared controls and master chain (the engine applies these):
+//   pitchFollow        share of the Pitch setting it follows (1 = fully)
+//   brightnessFollow   master lowpass = Brightness × this; 0 = Brightness unused, the lowpass stays at cutoff
+//   compress           false = bypass the master compressor
 //
 // A mode provides:
 //   preset, applyPreset(name)
-//   start(audio, transpose)        audio = { ctx, output, intensity }
-//   setTranspose(n)
-//   keyDown(ev, now, canSound)     returns true if it made a sound
-//   keyUp?(now)
-//   tick?(now, active)             called every 25 ms on every mode; active = currently selected
-//   cutoff(now, hi, lo)            master lowpass cutoff while selected
-//   compress?                      false = bypass the master compressor
-//   status?()                      merged into engine.stats for the UI
-//   leave?()                       called when switching to another type
+//   start(audio, transpose)        audio = { ctx, output }
+//   setTranspose(n)                n = semitones, already scaled by the type's pitchFollow
+//   keyDown(t)                     t = when the sound starts
+//   keyUp?(t, density)             density = typing density 0..1
 //   debug?                         for the debug panel: { state?() → {label: text}, actions?: [{ label, run(), pressed?(), group? }] }
-//                                  Notable events go to the panel's log with trace.emit(tag, text) (debug/trace.js).
 const FACTORIES = {
   pop: createPopMode,
   keys: createKeysMode,

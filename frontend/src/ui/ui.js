@@ -1,138 +1,95 @@
 import { NOTE_NAMES, pitchClass } from '../util/theory.js';
-import { presetTitle } from './labels.js';
-import { loadSettings, saveSettings } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
 
-export function startUI(engine, config, keyStream, sources) {
-  const hint = $('hint'), volume = $('volume');
-  const powerButton = $('power');
-  const typesEl = $('types'), presetsEl = $('presets');
-  const { desktop } = sources;
-  let ready = false, typed = false, presetsBuiltFor = null;
+const HINTS = {
+  off: 'Off: not listening to keys, no sound.',
+  // The WebView may block audio until the window is clicked once.
+  blocked: 'Click this window once to turn the sound on.',
+  noHook: "Couldn't listen to the keyboard. Turn Keytune off and on again to retry.",
+  start: 'Type in any app to hear it.',
+};
 
-  const HINTS = {
-    off: 'Off: not listening to keys, no sound.',
-    // Desktop keys come from Go, not from a gesture in the page, so the WebView may block audio until the first click.
-    blocked: 'Click this window once to turn the sound on.',
-    noHook: "Couldn't listen system-wide: only keys typed while this window is focused are heard.",
-    start: desktop ? 'Type in any app to hear it.' : 'Type anywhere on this page. Sound starts with your first key.',
+// The window: edits settings and shows status. It knows neither the sound engine nor the keyboard hook.
+// status() → { density, audioBlocked, hookFailed, typed }. onGesture: a click in the page (lets audio start).
+export function startUI({ config, settings, status, onGesture }) {
+  const hint = $('hint'), powerButton = $('power'), typesEl = $('types'), presetsEl = $('presets');
+  const sliders = {
+    volume: { el: $('volume') },
+    transpose: { el: $('transpose'), out: $('transposeVal'), show: pitchName },
+    brightness: { el: $('brightness'), out: $('brightnessVal'), show: (hz) => `${(hz / 1000).toFixed(1)} kHz` },
   };
+  let presetsFor = null;
 
-  function currentHint() {
-    if (!engine.enabled) return HINTS.off;
-    if (desktop && engine.audioState === 'suspended') return HINTS.blocked;
-    if (desktop && !sources.systemWide) return HINTS.noHook;
-    return typed ? '' : HINTS.start;
-  }
-
-  keyStream.onKey(() => { typed = true; });
-  document.addEventListener('pointerdown', () => engine.ensureAudio());
-  // Keys are heard on the whole page, so a clicked button must not keep focus: Space would press it again.
-  document.addEventListener('pointerup', (e) => {
-    if (!e.target.closest('input')) document.activeElement?.blur();
-  });
-
-  function save() {
-    if (!ready) return;
-    saveSettings({
-      enabled: engine.enabled,
-      type: engine.type,
-      presets: Object.fromEntries(engine.types.map((t) => [t, engine.presetFor(t)])),
-      volume: +volume.value,
-      transpose: engine.transpose,
-      brightness: engine.brightness,
-    });
-  }
-
-  // Presets may have been renamed or removed since: only restore ones that still exist.
-  function restore() {
-    const d = loadSettings() ?? {};
-    for (const type of engine.types) {
-      const name = d.presets?.[type];
-      if (config.types[type].presets[name]) engine.applyPreset(name, type);
-    }
-    engine.setType(config.types[d.type] ? d.type : config.defaultType);
-    if (Number.isFinite(d.volume)) volume.value = d.volume;
-    if (Number.isFinite(d.transpose)) engine.setTranspose(d.transpose);
-    if (Number.isFinite(d.brightness)) engine.setBrightness(d.brightness);
-    setPower(d.enabled !== false);
-  }
-
-  function setPower(on) {
-    engine.setEnabled(on);
-    sources.setListening(on);
-    powerButton.setAttribute('aria-pressed', String(on));
-    powerButton.textContent = on ? 'On' : 'Off';
-    powerButton.title = on ? 'Turn off: stop listening to keys and mute' : 'Turn back on';
-    document.body.classList.toggle('off', !on);
-    save();
+  // The key name only makes sense for a type with a scale that follows Pitch fully.
+  function pitchName(n, type) {
+    const { theory, pitchFollow } = config.types[type];
+    const shift = `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n)}`;
+    return theory && pitchFollow === 1 ? `key of ${NOTE_NAMES[pitchClass(theory.tonicMidi + n)]} (${shift})` : shift;
   }
 
   function fillChips(el, names, label, pick, title) {
-    el.replaceChildren();
-    for (const name of names) {
+    el.replaceChildren(...names.map((name) => {
       const b = document.createElement('button');
       b.textContent = label(name);
       b.dataset.name = name;
       if (title) b.title = title(name);
-      b.addEventListener('click', () => { pick(name); render(); });
-      el.appendChild(b);
-    }
-  }
-
-  function buildPresets() {
-    const type = engine.type;
-    if (presetsBuiltFor === type) return;
-    presetsBuiltFor = type;
-    const presets = config.types[type].presets;
-    fillChips(presetsEl, Object.keys(presets), (n) => presets[n].label, (n) => engine.applyPreset(n), (n) => presetTitle(config, type, n));
+      b.addEventListener('click', () => pick(name));
+      return b;
+    }));
   }
 
   function markPressed(el, current) {
     for (const b of el.children) b.setAttribute('aria-pressed', String(b.dataset.name === current));
   }
 
-  function render() {
-    buildPresets();
-    markPressed(typesEl, engine.type);
-    markPressed(presetsEl, engine.preset);
-    for (const el of document.querySelectorAll('[data-not]')) el.hidden = el.dataset.not === engine.type;
-    save();
-  }
+  function render(s) {
+    powerButton.setAttribute('aria-pressed', String(s.enabled));
+    powerButton.textContent = s.enabled ? 'On' : 'Off';
+    powerButton.title = s.enabled ? 'Turn off: stop listening to keys and mute' : 'Turn back on';
+    document.body.classList.toggle('off', !s.enabled);
 
-  function bindSlider(id, { min, max, value }, set, show) {
-    const el = $(id), out = $(id + 'Val');
-    Object.assign(el, { min, max, value });
-    const update = () => { set(+el.value); out.textContent = show(+el.value); };
-    el.addEventListener('input', () => { update(); save(); });
-    update();
+    if (presetsFor !== s.type) {
+      presetsFor = s.type;
+      const { presets } = config.types[s.type];
+      fillChips(presetsEl, Object.keys(presets), (n) => presets[n].label,
+        (n) => settings.set({ presets: { ...settings.get().presets, [s.type]: n } }), (n) => presets[n].hint ?? '');
+    }
+    markPressed(typesEl, s.type);
+    markPressed(presetsEl, s.presets[s.type]);
+    $('brightnessRow').hidden = !config.types[s.type].brightnessFollow;
+
+    for (const [name, { el, out, show }] of Object.entries(sliders)) {
+      el.value = s[name];
+      if (out) out.textContent = show(s[name], s.type);
+    }
   }
 
   function showStatus() {
-    const text = currentHint();
+    const s = status(), on = settings.get().enabled;
+    let text = '';
+    if (!on) text = HINTS.off;
+    else if (s.audioBlocked) text = HINTS.blocked;
+    else if (s.hookFailed) text = HINTS.noHook;
+    else if (!s.typed) text = HINTS.start;
     if (hint.textContent !== text) hint.textContent = text;
-    if (!engine.started) return;
-    const intensity = engine.enabled ? engine.stats.intensity : 0;
-    $('intensityFill').style.width = (intensity * 100).toFixed(1) + '%';
+    $('intensityFill').style.width = ((on ? s.density : 0) * 100).toFixed(1) + '%';
   }
 
-  const applyVolume = () => engine.setVolume((volume.value / 100) ** 2);
-  const keyName = (n) => `key of ${NOTE_NAMES[pitchClass(config.theory.tonicMidi + n)]} (${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n)})`;
+  fillChips(typesEl, Object.keys(config.types), (t) => config.types[t].label, (type) => settings.set({ type }));
+  for (const [name, { el }] of Object.entries(sliders)) {
+    Object.assign(el, { min: config[name].min, max: config[name].max });
+    el.addEventListener('input', () => settings.set({ [name]: +el.value }));
+  }
+  powerButton.addEventListener('click', () => settings.set({ enabled: !settings.get().enabled }));
+  document.addEventListener('pointerdown', onGesture);
+  // Space must not press the last clicked button again.
+  document.addEventListener('pointerup', (e) => {
+    if (!e.target.closest('input')) document.activeElement?.blur();
+  });
 
-  fillChips(typesEl, engine.types, (t) => config.types[t].label, (t) => engine.setType(t));
-  // The click is a page gesture, so audio can start here even before the first key.
-  powerButton.addEventListener('click', () => { setPower(!engine.enabled); engine.ensureAudio(); });
-  sources.onToggleRequest(() => setPower(!engine.enabled));
-  volume.addEventListener('input', () => { applyVolume(); save(); });
-
-  restore();
-  applyVolume();
-  bindSlider('transpose', { ...config.transpose, value: engine.transpose }, (n) => engine.setTranspose(n), keyName);
-  bindSlider('brightness', { ...config.brightness, value: engine.brightness }, (hz) => engine.setBrightness(hz),
-    (hz) => `${(hz / 1000).toFixed(1)} kHz`);
-  ready = true;
-  render();
+  settings.subscribe(render);
+  render(settings.get());
   showStatus();
   setInterval(showStatus, 80);
 }

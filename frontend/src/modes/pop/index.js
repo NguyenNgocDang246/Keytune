@@ -1,28 +1,25 @@
 import { createPopVoices } from './voices.js';
-import { makeNoise } from '../../audio/nodes.js';
 import { scaleNotes, noteName } from '../../util/theory.js';
 import { pickWeighted } from '../../util/math.js';
-import { trace } from '../../debug/trace.js';
 
-// Every key fires a random one-shot from the bank (the preset). Pitched ones stay on the pentatonic scale, so any
-// mix of them is consonant.
+// Every key fires a random one-shot from the bank (the preset). Pitched ones stay on the scale, so any mix of them
+// is consonant.
 export function createPopMode(config) {
-  const pop = config.types.pop, { theory } = config;
+  const pop = config.types.pop, { theory } = pop;
   const [lo, hi] = pop.register;
   const notes = scaleNotes(lo, hi, theory);
   // Room above and below for chords and arps built up from a note.
   const wide = scaleNotes(lo - 24, hi + 24, theory);
   let preset = pop.defaultPreset, transpose = 0;
-  let ctx = null, voices = null, buses = null, intensity = null;
+  let ctx = null, voices = null, buses = null;
   let lastVoice = null, lastNote = -1, last = '';
   const active = [];
 
   const bank = () => pop.presets[preset];
 
-  function pickVoice(level) {
+  function pickVoice() {
     const list = bank().voices.filter((v) => v.voice !== lastVoice);
-    const weights = list.map((v) => v.weight * (v.size >= 3 ? 1 - pop.bigFade * level : 1));
-    lastVoice = list[pickWeighted(weights)].voice;
+    lastVoice = list[pickWeighted(list.map((v) => v.weight))].voice;
     return lastVoice;
   }
 
@@ -33,9 +30,9 @@ export function createPopMode(config) {
     return notes[i];
   }
 
-  function play(name, t, midi, vel, decay) {
+  function play(name, t, midi) {
     const base = wide.indexOf(midi);
-    const n = { midi: midi + transpose, vel, decay, up: (k) => wide[base + k] + transpose };
+    const n = { midi: midi + transpose, up: (k) => wide[base + k] + transpose };
     const voice = voices[name](buses[preset], t, n);
     while (active.length && active[0].end <= t) active.shift();
     active.push(voice);
@@ -58,8 +55,7 @@ export function createPopMode(config) {
     if (!voices) return;
     names.forEach((name, i) => timers.push(setTimeout(() => {
       listening = name;
-      play(name, ctx.currentTime + 0.03, notes[Math.floor(notes.length / 2)], 0.9, 1);
-      trace.emit('listen', name);
+      play(name, ctx.currentTime + 0.03, notes[Math.floor(notes.length / 2)]);
     }, i * pop.listenGapSec * 1000)));
     timers.push(setTimeout(stopListening, names.length * pop.listenGapSec * 1000));
   }
@@ -85,22 +81,16 @@ export function createPopMode(config) {
 
     start(audio, n) {
       ctx = audio.ctx;
-      intensity = audio.intensity;
-      voices = createPopVoices(ctx, makeNoise(ctx, 3));
-      buses = Object.fromEntries(Object.entries(pop.presets).map(([name, p]) => [name, audio.output.addBus(p.sends, pop.busGain)]));
+      voices = createPopVoices(ctx);
+      buses = Object.fromEntries(Object.entries(pop.presets).map(([name, p]) => [name, audio.output.addBus(p.sends, pop.gain * p.level)]));
       transpose = n;
     },
 
     setTranspose(n) { transpose = n; },
 
-    keyDown(ev, now, canSound) {
-      if (!canSound) return false;
-      const level = intensity.level;
-      play(pickVoice(level), now + config.keyLead, pickNote(), 1 - pop.denseSoftening * level, 1 - pop.denseShortening * level);
-      return true;
+    keyDown(t) {
+      play(pickVoice(), t, pickNote());
     },
-
-    cutoff: (now, hi) => hi * pop.brightnessScale,
 
     debug: {
       state: () => voices && {

@@ -21,12 +21,11 @@ var (
 )
 
 const (
-	whKeyboardLL = 13
-	wmKeyUp      = 0x0101
-	wmSysKeyUp   = 0x0105
-	wmQuit       = 0x0012
+	whKeyboardLL  = 13
+	wmQuit        = 0x0012
+	llkhfInjected = 0x10
+	llkhfUp       = 0x80
 
-	vkShift   = 0x10
 	vkControl = 0x11
 	vkMenu    = 0x12
 	vkLWin    = 0x5B
@@ -48,9 +47,8 @@ type msg struct {
 }
 
 type session struct {
-	tr     *translator
-	t0     time.Time
-	events chan Event
+	tr      *translator
+	signals chan bool // true = release
 }
 
 // Windows callbacks are never freed, so the hook procedure is created once and reads the current session.
@@ -59,26 +57,31 @@ var (
 	current  *session
 	hookProc = windows.NewCallback(func(nCode, wParam uintptr, k *kbdllhookstruct) uintptr {
 		if s := current; s != nil && int32(nCode) >= 0 {
-			up := wParam == wmKeyUp || wParam == wmSysKeyUp
-			modifier := pressed(vkControl) || pressed(vkMenu) || pressed(vkLWin) || pressed(vkRWin)
-			ms := float64(time.Since(s.t0).Microseconds()) / 1000
-			if e, ok := s.tr.translate(k.VkCode, up, pressed(vkShift), modifier, ms); ok {
-				select {
-				case s.events <- e:
-				default:
-				}
-			}
+			s.handle(k)
 		}
 		r, _, _ := procCallNextHookEx.Call(0, nCode, wParam, uintptr(unsafe.Pointer(k)))
 		return r
 	})
 )
 
+func (s *session) handle(k *kbdllhookstruct) {
+	up := k.Flags&llkhfUp != 0
+	injected := k.Flags&llkhfInjected != 0
+	modifier := !up && (pressed(vkControl) || pressed(vkMenu) || pressed(vkLWin) || pressed(vkRWin))
+	if s.tr.translate(k.VkCode, up, injected, modifier, time.Now()) {
+		select {
+		case s.signals <- up:
+		default:
+		}
+	}
+}
+
 // Start installs a WH_KEYBOARD_LL hook on a dedicated OS thread with a message loop (Windows requires one).
-// The hook must return quickly, so events go through a channel and another goroutine delivers them.
+// The hook must return quickly, so signals go through a channel and another goroutine delivers them.
+// emit receives up = false for a press, true for a release.
 // Only one hook may run at a time; stop returns once it has been removed.
-func Start(emit func(Event)) (stop func(), err error) {
-	s := &session{tr: newTranslator(), t0: time.Now(), events: make(chan Event, 256)}
+func Start(emit func(up bool)) (stop func(), err error) {
+	s := &session{tr: newTranslator(), signals: make(chan bool, 256)}
 	started := make(chan error, 1)
 	done := make(chan struct{})
 	var threadID uint32
@@ -105,15 +108,15 @@ func Start(emit func(Event)) (stop func(), err error) {
 			}
 		}
 		procUnhookWindowsHookEx.Call(hook)
-		close(s.events)
+		close(s.signals)
 	}()
 
 	if err := <-started; err != nil {
 		return nil, err
 	}
 	go func() {
-		for e := range s.events {
-			emit(e)
+		for up := range s.signals {
+			emit(up)
 		}
 	}()
 	return func() {
