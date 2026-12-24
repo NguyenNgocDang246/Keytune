@@ -14,7 +14,7 @@ const HINTS = {
 export function startUI({ config, settings, status, onGesture }) {
   const hint = $('hint'), powerButton = $('power'), typesEl = $('types'), presetsEl = $('presets');
   const sliders = {
-    volume: { el: $('volume') },
+    volume: { el: $('volume'), out: $('volumeVal'), show: String },
     transpose: { el: $('transpose'), out: $('transposeVal'), show: pitchName },
     brightness: { el: $('brightness'), out: $('brightnessVal'), show: (hz) => `${(hz / 1000).toFixed(1)} kHz` },
   };

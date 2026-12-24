@@ -22,7 +22,7 @@
     <div class="row"><span class="label">Preset</span><div class="chips" id="presets"></div></div>
     <div class="row">
       <span class="label">Volume</span>
-      <input id="volume" type="range" aria-label="Volume">
+      <input id="volume" type="range" aria-label="Volume"> <span id="volumeVal" class="val"></span>
     </div>
     <div class="row" title="Shifts the pitch; each sound type follows it by its own amount">
       <span class="label">Pitch</span>
@@ -35,6 +35,7 @@
   </section>
 
   <section class="meter">
+    <span class="label">Activity</span>
     <div class="bar" title="Typing density"><div id="intensityFill"></div></div>
   </section>
 </main>
