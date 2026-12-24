@@ -10,7 +10,6 @@ const HINTS = {
   start: 'Type in any app to hear it.',
 };
 
-// The window: edits settings and shows status. It knows neither the sound engine nor the keyboard hook.
 // status() → { density, audioBlocked, hookFailed, typed }. onGesture: a click in the page (lets audio start).
 export function startUI({ config, settings, status, onGesture }) {
   const hint = $('hint'), powerButton = $('power'), typesEl = $('types'), presetsEl = $('presets');

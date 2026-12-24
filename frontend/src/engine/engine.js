@@ -2,7 +2,6 @@ import { createOutput } from '../audio/output.js';
 import { createIntensity } from './intensity.js';
 
 // The sound side: one sound per press/release signal. It does not know where the signals come from.
-// What every sound type shares lives here (AudioContext, output chain, typing density); the rest is in modes/.
 export function createEngine(config, modes) {
   const intensity = createIntensity(config.intensity);
   let enabled = true, type = config.defaultType;

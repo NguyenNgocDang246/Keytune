@@ -12,8 +12,7 @@ export const CONFIG = {
 
   // Typing density 0..1: each press adds perKey of the way to 1, then it decays with time constant tau (s).
   intensity: { perKey: 0.06, tau: 6 },
-  // Sounds start this long after the key (s): playing exactly at ctx.currentTime clips the attack, as currentTime
-  // has usually passed by the time it renders.
+  // Sounds start this long after the key (s): starting at ctx.currentTime clips the attack.
   keyLead: 0.01,
 
   output: {

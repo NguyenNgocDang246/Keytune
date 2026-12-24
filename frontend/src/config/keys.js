@@ -1,6 +1,6 @@
 // Parameters fitted from real keyboard recordings.
 // hit: impact, filtered noise bands {hz, q, peak, tau} · down: resonance after impact [Hz, tau, level]
-// up: key release {hit, modes}, ~9–12 dB quieter than the press
+// up: key release {hit, modes}
 export const keys = {
   label: 'Mech keys',
   defaultPreset: 'linearCrisp',
@@ -25,13 +25,11 @@ export const keys = {
   release: { maskMs: 35, fastDuck: 0.5 },
   sends: [0, 0.12], // delay, reverb
 
-  // How this type uses the shared controls and master chain.
-  // As loud as the other types at the same Volume (measured per sound, see README). Clicks peak high for how loud
-  // they sound, so this is about as far up as they go before the limiter bends them.
+  // Balanced against the other types. Clicks peak high, so much louder and the limiter bends them.
   gain: 1.45,
   // Half of Pitch: switch noise shifted a lot no longer sounds like a keyboard.
   pitchFollow: 0.5,
-  // 0 = Brightness is not used (its slider hides): the master lowpass stays almost fully open at cutoff.
+  // Brightness unused: the master lowpass stays almost fully open.
   brightnessFollow: 0, cutoff: 14000,
   // Rapid key clicks make the master compressor pump, so keys come out uneven.
   compress: false,

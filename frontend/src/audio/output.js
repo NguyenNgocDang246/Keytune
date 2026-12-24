@@ -1,5 +1,4 @@
 // bus → mix → lowpass → compressor → soft clip → volume → speakers
-// Each bus can also send to the shared delay and reverb.
 export function createOutput(ctx, config) {
   const { output, fx } = config;
 

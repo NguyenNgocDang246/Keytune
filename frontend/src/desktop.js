@@ -1,4 +1,3 @@
-// Bridge to the Go side. Key signals come in without any key information; power goes out.
 export const onPress = (fn) => window.runtime.EventsOn('key:down', fn);
 export const onRelease = (fn) => window.runtime.EventsOn('key:up', fn);
 export const onPowerToggle = (fn) => window.runtime.EventsOn('power:toggle', fn);

@@ -41,7 +41,6 @@ func (tr *translator) translate(vk uint32, up, injected, withModifier bool, t ti
 	return signal
 }
 
-// sounding reports whether a Windows virtual-key code is a key that makes a sound.
 func sounding(vk uint32) bool {
 	switch {
 	case vk >= '0' && vk <= '9', vk >= 'A' && vk <= 'Z',

@@ -12,8 +12,6 @@ import (
 )
 
 // App wires the desktop parts together; none of them knows the others.
-// Key signals go to the frontend as "key:down" / "key:up" events, with nothing about which key.
-// Closing the window only hides it: Keytune keeps running in the tray until "Quit" is chosen there.
 type App struct {
 	ctx      context.Context
 	tray     *tray
@@ -46,7 +44,7 @@ func (a *App) setAutostart(on bool) error {
 	return err
 }
 
-// SetPower is called by the frontend, which keeps the on/off setting. Off removes the hook, so no key is read at all.
+// SetPower is called by the frontend, which keeps the on/off setting.
 func (a *App) SetPower(on bool) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()

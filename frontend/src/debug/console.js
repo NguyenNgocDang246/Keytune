@@ -8,7 +8,6 @@ export function exposeConsole(engine) {
   const api = {
     engine,
 
-    // Starting a new run stops the previous one.
     simulate({ cps = 8, seconds = 10 } = {}) {
       stopRun?.();
       return new Promise((resolve) => {

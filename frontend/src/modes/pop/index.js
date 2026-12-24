@@ -2,8 +2,6 @@ import { createPopVoices } from './voices.js';
 import { scaleNotes, noteName } from '../../util/theory.js';
 import { pickWeighted } from '../../util/math.js';
 
-// Every key fires a random one-shot from the bank (the preset). Pitched ones stay on the scale, so any mix of them
-// is consonant.
 export function createPopMode(config) {
   const pop = config.types.pop, { theory } = pop;
   const [lo, hi] = pop.register;

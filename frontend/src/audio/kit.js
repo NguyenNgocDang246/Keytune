@@ -1,5 +1,4 @@
-// Building blocks for one-shot sounds: tones and filtered noise, each with a pluck envelope.
-// Works on an OfflineAudioContext too. tail: how many decay time constants a sound runs before it stops.
+// Building blocks for one-shot sounds. tail: how many decay time constants a sound runs before it stops.
 export function createKit(ctx, { tail = 6 } = {}) {
   const noiseBuffer = makeNoise(ctx, 3);
 
@@ -24,7 +23,6 @@ export function createKit(ctx, { tail = 6 } = {}) {
     return f;
   }
 
-  // Linear attack, then exponential decay. Returns when the source can be stopped.
   function envelope(g, t, peak, att, tau) {
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(peak, t + att);

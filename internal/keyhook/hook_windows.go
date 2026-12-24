@@ -78,7 +78,6 @@ func (s *session) handle(k *kbdllhookstruct) {
 
 // Start installs a WH_KEYBOARD_LL hook on a dedicated OS thread with a message loop (Windows requires one).
 // The hook must return quickly, so signals go through a channel and another goroutine delivers them.
-// emit receives up = false for a press, true for a release.
 // Only one hook may run at a time; stop returns once it has been removed.
 func Start(emit func(up bool)) (stop func(), err error) {
 	s := &session{tr: newTranslator(), signals: make(chan bool, 256)}

@@ -1,5 +1,4 @@
-// Each key plays a random one-shot from the bank. weight: how often it is picked.
-// Voices are in modes/pop/voices.js.
+// weight: how often a voice is picked. Voices are in modes/pop/voices.js.
 export const pop = {
   label: 'Pop',
   defaultPreset: 'bubbles',
@@ -41,8 +40,7 @@ export const pop = {
   maxVoices: 10,
   listenGapSec: 1.3,
 
-  // How this type uses the shared controls and master chain.
-  // As loud as the other types at the same Volume (measured per sound, see README).
+  // Balanced against the other types.
   gain: 0.21,
   // Fully: every note stays on the scale, and the Pitch slider can show the key.
   pitchFollow: 1,

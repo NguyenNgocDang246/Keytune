@@ -1,6 +1,6 @@
 import { createKeySynth } from './key-synth.js';
 
-// Every key sounds, evenly, like a real keyboard: no dropped keys, no velocity changes. Release plays on key up.
+// Every key sounds, evenly, like a real keyboard: no dropped keys, no velocity changes.
 export function createKeysMode(config) {
   const keys = config.types.keys;
   let preset = keys.defaultPreset, synth = null, lastPressAt = -1;

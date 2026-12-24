@@ -11,7 +11,6 @@ async function isDebugMode() {
   }
 }
 
-// The panel is for listening to the sound; everything else is tested without it.
 export async function startDebug(engine) {
   const helpers = exposeConsole(engine);
   if (!(await isDebugMode())) return;

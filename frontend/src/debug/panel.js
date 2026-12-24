@@ -1,6 +1,5 @@
 const NONE = [];
 
-// Debug panel under the main controls: sound state and test actions.
 // actions: [{ label, run(), pressed?(), group? }], one row per group; the selected mode's own `debug` comes after them.
 export function mountPanel(engine, actions) {
   const root = document.createElement('details');

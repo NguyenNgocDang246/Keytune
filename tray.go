@@ -21,7 +21,6 @@ type trayActions struct {
 	setAutostart       func(on bool) error
 }
 
-// tray is the icon in the notification area, the way back to Keytune while its window is hidden.
 type tray struct {
 	mu     sync.Mutex
 	on     bool
