@@ -1,0 +1,9 @@
+{
+  "weight": 1.2,
+  "press": {
+    "filter": { "type": "lowpass", "hz": 3000, "q": 0.7 },
+    "layers": [
+      { "src": "tone", "wave": "square", "steps": [0, 1, 2, 4], "spread": 0.055, "peak": 0.14, "tau": 0.06 }
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "weight": 1.5,
+  "followPitch": false,
+  "press": {
+    "layers": [
+      { "src": "noise", "hz": 1300, "q": 1.2, "at": [0, 0.011, 0.023], "peak": 0.9, "tau": 0.008 },
+      { "src": "noise", "hz": 1500, "q": 0.9, "at": 0.03, "peak": 0.55, "tau": 0.07 }
+    ]
+  }
+}

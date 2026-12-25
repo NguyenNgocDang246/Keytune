@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="icon.svg">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keytune — sound from your keyboard</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<main class="app">
+  <header>
+    <h1>Keytune</h1>
+    <button id="power" class="power" aria-pressed="true">On</button>
+  </header>
+
+  <div class="hint" id="hint"></div>
+
+  <section class="controls">
+    <div class="row">
+      <span class="label">Preset</span><div class="chips" id="presets"></div>
+      <button id="reload" class="reload" title="Read the sounds folder again: new, changed and removed presets">Reload</button>
+    </div>
+    <div class="row">
+      <span class="label">Volume</span>
+      <input id="volume" type="range" aria-label="Volume"> <span id="volumeVal" class="val"></span>
+    </div>
+    <div class="row" title="Shifts the pitch; each preset follows it by its own amount">
+      <span class="label">Pitch</span>
+      <input id="transpose" type="range" step="1" aria-label="Pitch"> <span id="transposeVal" class="val"></span>
+    </div>
+    <div class="row" id="brightnessRow" title="Master filter ceiling: lower is warmer, higher is brighter">
+      <span class="label">Brightness</span>
+      <input id="brightness" type="range" step="100" aria-label="Brightness"> <span id="brightnessVal" class="val"></span>
+    </div>
+  </section>
+
+  <section class="meter">
+    <span class="label">Activity</span>
+    <div class="bar" title="Typing density"><div id="intensityFill"></div></div>
+  </section>
+</main>
+</body>
+</html>

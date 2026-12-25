@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"io/fs"
+	"os"
 	"sync"
 	"sync/atomic"
 
@@ -9,6 +12,7 @@ import (
 
 	"keytune/internal/autostart"
 	"keytune/internal/keyhook"
+	"keytune/internal/presetfiles"
 )
 
 // App wires the desktop parts together; none of them knows the others.
@@ -19,10 +23,18 @@ type App struct {
 
 	mu       sync.Mutex
 	stopHook func()
+
+	presetsDir     string
+	defaultPresets fs.FS
 }
 
-func NewApp() *App {
-	return &App{tray: newTray()}
+// defaults holds the default presets under a top-level sounds/ folder, as embedded.
+func NewApp(presetsDir string, defaults fs.FS) *App {
+	sub, err := fs.Sub(defaults, "sounds")
+	if err != nil {
+		panic(err)
+	}
+	return &App{tray: newTray(), presetsDir: presetsDir, defaultPresets: sub}
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -73,6 +85,40 @@ func (a *App) SetPower(on bool) error {
 	}
 	a.stopHook = stop
 	return nil
+}
+
+// PresetLoad is what LoadPresets hands the sound engine: the raw files, and the problems met reading them.
+type PresetLoad struct {
+	Presets []presetfiles.Preset `json:"presets"`
+	Errors  []string             `json:"errors"`
+}
+
+// LoadPresets reads the presets folder, creating it from the defaults if it does not exist (also on Reload).
+// If it can't be created, e.g. next to an exe in a read-only place, the built-in defaults still give sound.
+func (a *App) LoadPresets() PresetLoad {
+	var presets []presetfiles.Preset
+	var errs []error
+	if err := presetfiles.EnsureDefaults(a.presetsDir, a.defaultPresets); err != nil {
+		errs = append(errs, fmt.Errorf("can't use the sounds folder %s, playing the built-in presets: %w", a.presetsDir, err))
+		presets, _ = presetfiles.Load(a.defaultPresets)
+	} else {
+		var loadErrs []error
+		presets, loadErrs = presetfiles.Load(os.DirFS(a.presetsDir))
+		errs = append(errs, loadErrs...)
+	}
+	msgs := make([]string, len(errs))
+	for i, err := range errs {
+		msgs[i] = err.Error()
+		runtime.LogErrorf(a.ctx, "presets: %v", err)
+	}
+	return PresetLoad{Presets: presets, Errors: msgs}
+}
+
+// ReportPresetErrors logs the preset files the sound engine rejected, next to the ones Go could not read.
+func (a *App) ReportPresetErrors(msgs []string) {
+	for _, m := range msgs {
+		runtime.LogErrorf(a.ctx, "presets: %s", m)
+	}
 }
 
 // togglePower goes through the frontend, so the window button and the tray always agree.

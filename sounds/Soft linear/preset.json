@@ -1,0 +1,12 @@
+{
+  "hint": "Linear switches in a foam-dampened board: soft and round",
+  "gain": 1.45,
+  "sends": [0, 0.12],
+  "pitchFollow": 0.5,
+  "brightnessFollow": 0,
+  "cutoff": 14000,
+  "compress": false,
+  "tail": 8,
+  "evenTakes": true,
+  "release": { "maskMs": 35, "fastDuck": 0.5 }
+}

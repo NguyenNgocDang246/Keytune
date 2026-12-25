@@ -1,0 +1,10 @@
+{
+  "hint": "Bells, chimes, droplets and shimmer",
+  "gain": 0.1302,
+  "sends": [0.2, 0.55],
+  "pitchFollow": 1,
+  "brightnessFollow": 2,
+  "compress": true,
+  "theory": { "tonicMidi": 60, "scale": [0, 2, 4, 7, 9], "register": [60, 81] },
+  "maxVoices": 10
+}

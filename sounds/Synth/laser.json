@@ -1,0 +1,9 @@
+{
+  "weight": 1,
+  "press": {
+    "filter": { "type": "bandpass", "hz": 2000, "q": 2 },
+    "layers": [
+      { "src": "tone", "wave": "square", "semi": 12, "ratio": 2, "to": 0.5, "glideSec": 0.3, "peak": 0.35, "tau": 0.2 }
+    ]
+  }
+}

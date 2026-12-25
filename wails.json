@@ -2,7 +2,9 @@
   "$schema": "https://wails.io/schemas/config.v2.json",
   "name": "Keytune",
   "outputfilename": "keytune",
-  "assetdir": "./frontend",
+  "assetdir": "./ui",
+  "frontend:dir": "./ui",
+  "reloaddirs": "engine,sounds",
   "wailsjsdir": "./build",
   "author": {
     "name": "Keytune"

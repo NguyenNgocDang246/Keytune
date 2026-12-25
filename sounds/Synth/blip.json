@@ -1,0 +1,8 @@
+{
+  "weight": 3,
+  "press": {
+    "layers": [
+      { "src": "tone", "semi": 12, "peak": 0.35, "tau": 0.04 }
+    ]
+  }
+}

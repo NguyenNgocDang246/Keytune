@@ -1,0 +1,10 @@
+{
+  "weight": 1.5,
+  "followPitch": false,
+  "press": {
+    "layers": [
+      { "src": "tone", "hz": 140, "toHz": 48, "glideSec": 0.08, "peak": 0.75, "att": 0.002, "tau": 0.12 },
+      { "src": "noise", "filter": "highpass", "hz": 8000, "q": 0.7, "at": 0.11, "peak": 0.25, "tau": 0.03 }
+    ]
+  }
+}
