@@ -88,7 +88,7 @@ Keytune/
 keyhook → "key:down" / "key:up" → main.js → engine → player → render → output → speakers
 ```
 
-The keyboard hook and the sound engine are independent: only press and release signals cross between them, with nothing about which key. Deciding which keys sound (and dropping auto-repeat, shortcuts and input-method bursts) happens in Go.
+The keyboard hook and the sound engine are independent: only press and release signals cross between them, with nothing about which key. Deciding which keys sound (and dropping auto-repeat and input-method bursts) happens in Go.
 
 ### Adding a preset
 

@@ -17,7 +17,6 @@ var (
 	procCallNextHookEx      = user32.NewProc("CallNextHookEx")
 	procGetMessage          = user32.NewProc("GetMessageW")
 	procPostThreadMessage   = user32.NewProc("PostThreadMessageW")
-	procGetAsyncKeyState    = user32.NewProc("GetAsyncKeyState")
 )
 
 const (
@@ -26,10 +25,8 @@ const (
 	llkhfInjected = 0x10
 	llkhfUp       = 0x80
 
-	vkControl = 0x11
-	vkMenu    = 0x12
-	vkLWin    = 0x5B
-	vkRWin    = 0x5C
+	// Windows reports AltGr as a made-up left Ctrl with this scan code, then the right Alt.
+	scanAltGrCtrl = 0x21D
 )
 
 type kbdllhookstruct struct {
@@ -65,10 +62,12 @@ var (
 )
 
 func (s *session) handle(k *kbdllhookstruct) {
+	if k.ScanCode == scanAltGrCtrl {
+		return
+	}
 	up := k.Flags&llkhfUp != 0
 	injected := k.Flags&llkhfInjected != 0
-	modifier := !up && (pressed(vkControl) || pressed(vkMenu) || pressed(vkLWin) || pressed(vkRWin))
-	if s.tr.translate(k.VkCode, up, injected, modifier, time.Now()) {
+	if s.tr.translate(k.VkCode, up, injected, time.Now()) {
 		select {
 		case s.signals <- up:
 		default:
@@ -122,9 +121,4 @@ func Start(emit func(up bool)) (stop func(), err error) {
 		procPostThreadMessage.Call(uintptr(threadID), wmQuit, 0, 0)
 		<-done
 	}, nil
-}
-
-func pressed(vk uintptr) bool {
-	r, _, _ := procGetAsyncKeyState.Call(vk)
-	return r&0x8000 != 0
 }

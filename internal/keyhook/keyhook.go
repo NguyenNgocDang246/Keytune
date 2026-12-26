@@ -20,7 +20,7 @@ func newTranslator() *translator {
 
 // translate reports whether a key event becomes a signal: a press, or a release when up.
 // Every press signal is followed by exactly one release signal.
-func (tr *translator) translate(vk uint32, up, injected, withModifier bool, t time.Time) bool {
+func (tr *translator) translate(vk uint32, up, injected bool, t time.Time) bool {
 	if !sounding(vk) {
 		return false
 	}
@@ -32,21 +32,13 @@ func (tr *translator) translate(vk uint32, up, injected, withModifier bool, t ti
 	if held { // auto-repeat
 		return false
 	}
-	signal := false
-	if !withModifier {
-		signal = !injected || t.Sub(tr.lastDown) >= echoWindow
-		tr.lastDown = t
-	}
+	signal := !injected || t.Sub(tr.lastDown) >= echoWindow
+	tr.lastDown = t
 	tr.down[vk] = signal
 	return signal
 }
 
+// Every key sounds, except codes that are not a key.
 func sounding(vk uint32) bool {
-	switch {
-	case vk >= '0' && vk <= '9', vk >= 'A' && vk <= 'Z',
-		vk >= 0x60 && vk <= 0x6F,                           // numpad digits and operators
-		vk >= 0xBA && vk <= 0xC0, vk >= 0xDB && vk <= 0xDE: // punctuation
-		return true
-	}
-	return vk == 0x08 || vk == 0x0D || vk == 0x20 || vk == 0x2E // Backspace, Enter, Space, Delete
+	return vk != 0xE7 && vk != 0xFF // VK_PACKET (Unicode text sent by software), unmapped driver codes
 }
