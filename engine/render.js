@@ -3,8 +3,7 @@ import { createKit } from './audio/kit.js';
 
 // Builds one sound from a recipe (see presets.js for the format) into ctx, an AudioContext or OfflineAudioContext.
 // play(recipe, out, t, pitch) → { amp, end }; amp is the sound's own gain (to fade it), end when it falls silent.
-// pitch = { midi, up(k), k }: the note (null when the preset has no scale), the note k scale steps above it,
-// and the factor fixed frequencies are shifted by.
+// pitch = { midi, up(k) }: the note and the note k scale steps above it; null when the preset has no scale.
 export function createRenderer(ctx, tail) {
   const { osc, gain, filter, glide, tone, hiss } = createKit(ctx, { tail });
 
@@ -40,7 +39,7 @@ export function createRenderer(ctx, tail) {
   }
 
   function frequencies(layer, pitch, step) {
-    if (layer.hz !== undefined) return [layer.hz * pitch.k, (layer.toHz ?? layer.hz) * pitch.k];
+    if (layer.hz !== undefined) return [layer.hz, layer.toHz ?? layer.hz];
     const f = mtof((step === null ? pitch.midi : pitch.up(step)) + (layer.semi ?? 0));
     const ratio = layer.ratio ?? 1;
     return [f * ratio, f * (layer.to ?? ratio)];

@@ -2,8 +2,6 @@
   "hint": "Tactile switches in a plastic case: clacky, more ringing",
   "gain": 1.885,
   "sends": [0, 0.12],
-  "pitchFollow": 0.5,
-  "brightnessFollow": 0,
   "cutoff": 14000,
   "compress": false,
   "tail": 8,

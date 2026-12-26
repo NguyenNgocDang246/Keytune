@@ -31,8 +31,6 @@ wails build    # produce build/bin/keytune.exe
 | **Preset** | One chip per folder in `sounds/`. Hover over a preset for details. |
 | **Reload** | Reads the `sounds/` folder again: new, changed and removed presets. |
 | **Volume** | Master volume. |
-| **Pitch** | Shifts the pitch of the sounds. |
-| **Brightness** | Lower is warmer, higher is brighter. Only on presets that use it. |
 
 Closing the window hides it to the system tray. Left-click the tray icon to open the window; right-click for *Turn off* / *Turn on*, *Start with Windows* and *Quit*. *Quit* is the only way to exit completely. Only one Keytune runs at a time.
 
@@ -93,7 +91,7 @@ The keyboard hook and the sound engine are independent: only press and release s
 
 No code changes are needed. Make a folder in `sounds/` (next to the exe, or in the repo to change the built-in defaults). Its name is the chip's name. Put two kinds of file in it:
 
-- `preset.json`: settings for the whole preset: loudness (`gain`), effect sends, how much it follows Pitch and Brightness, and optionally a scale to pick notes from.
+- `preset.json`: settings for the whole preset: loudness (`gain`), effect sends, brightness (`cutoff`), and optionally a scale to pick notes from.
 - One JSON file per voice: how often it is picked (`weight`) and a `press` recipe, plus an optional `release` recipe. A recipe is a list of layers. Each layer is a sine/square/saw/triangle tone or a filtered noise burst, with its own frequency, peak and decay.
 
 Every field is documented at the top of [engine/presets.js](engine/presets.js), and the five default presets are working examples. A file with an unknown or misspelled field, a field that does nothing where it is, or a value past the limits listed there (too loud, too long, too many sounds) is skipped, and the window says why. Copying one of them is the quickest start. Match its `gain` to the defaults so all presets sound equally loud.

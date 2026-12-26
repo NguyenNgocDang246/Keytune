@@ -34,9 +34,9 @@ func main() {
 	err = wails.Run(&options.App{
 		Title:            "Keytune",
 		Width:            820,
-		Height:           470,
+		Height:           374,
 		MinWidth:         520,
-		MinHeight:        420,
+		MinHeight:        324,
 		StartHidden:      slices.Contains(os.Args[1:], autostart.Flag),
 		BackgroundColour: &options.RGBA{R: 0x12, G: 0x14, B: 0x17, A: 0xff},
 		AssetServer:      &assetserver.Options{Assets: ui, Handler: engineHandler(engineFS())},

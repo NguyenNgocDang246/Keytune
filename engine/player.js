@@ -6,13 +6,11 @@ import { DEFAULT_TAIL } from './presets.js';
 
 // Plays the selected preset (see presets.js): one voice per press, its release on the matching key release.
 export function createPlayer({ listenGapSec }) {
-  let presets = {}, preset = null, transpose = 0;
+  let presets = {}, preset = null;
   let audio = null, takes = null;
   const renderers = new Map(), buses = new Map(), scales = new Map();
   let lastVoice = null, lastNote = -1, pressed = null, pressedMidi = null, lastPressAt = -1, last = '';
   const active = [];
-
-  const shift = (p) => transpose * p.pitchFollow;
 
   function renderer(tail = DEFAULT_TAIL) {
     if (!renderers.has(tail)) renderers.set(tail, createRenderer(audio.ctx, tail));
@@ -47,20 +45,18 @@ export function createPlayer({ listenGapSec }) {
     return notes[i];
   }
 
-  function pitchFor(p, voice, midi) {
-    const n = shift(p);
-    const k = voice.followPitch === false ? 1 : Math.pow(2, n / 12);
-    if (midi === null) return { midi: null, up: null, k };
+  function pitchFor(p, midi) {
+    if (midi === null) return null;
     const { wide } = scale(p), base = wide.indexOf(midi);
-    const up = (step) => wide[Math.min(Math.max(base + step, 0), wide.length - 1)] + n;
-    return { midi: midi + n, up, k };
+    const up = (step) => wide[Math.min(Math.max(base + step, 0), wide.length - 1)];
+    return { midi, up };
   }
 
-  const takeKey = (p, voice, kind, midi) => `${p.name}|${voice.name}|${kind}|${shift(p)}|${midi}`;
+  const takeKey = (p, voice, kind, midi) => `${p.name}|${voice.name}|${kind}|${midi}`;
 
   // → { amp, end }: a pre-rendered take when one is ready, else the sound built live.
   function sound(p, voice, kind, t, midi, level = 1) {
-    const recipe = voice[kind], pitch = pitchFor(p, voice, midi);
+    const recipe = voice[kind], pitch = pitchFor(p, midi);
     const out = level === 1 ? bus(p) : gainTo(bus(p), level);
     const v = (p.evenTakes && takes.play(takeKey(p, voice, kind, midi), kind, recipe, p.tail, pitch, out, t))
       || renderer(p.tail).play(recipe, out, t, pitch);
@@ -87,7 +83,7 @@ export function createPlayer({ listenGapSec }) {
     if (!audio || !preset?.evenTakes) return;
     for (const voice of preset.voices) {
       for (const kind of ['press', 'release']) {
-        if (voice[kind]) takes.prewarm(takeKey(preset, voice, kind, null), voice[kind], preset.tail, pitchFor(preset, voice, null));
+        if (voice[kind]) takes.prewarm(takeKey(preset, voice, kind, null), voice[kind], preset.tail, null);
       }
     }
   }
@@ -183,10 +179,6 @@ export function createPlayer({ listenGapSec }) {
     start(a) {
       audio = a;
       takes = createTakes(a.ctx);
-      prewarm();
-    },
-    setTranspose(n) {
-      transpose = n;
       prewarm();
     },
     press,

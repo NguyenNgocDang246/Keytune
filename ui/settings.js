@@ -36,8 +36,6 @@ function load(config, presetNames) {
     enabled: saved.enabled !== false,
     preset: presetNames.includes(saved.preset) ? saved.preset : fallbackPreset(config, presetNames),
     volume: number(saved.volume, config.volume),
-    transpose: Math.round(number(saved.transpose, config.transpose)),
-    brightness: number(saved.brightness, config.brightness),
   };
 }
 

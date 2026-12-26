@@ -4,9 +4,7 @@
 //   hint                 shown on hover
 //   gain                 loudness of the preset's bus
 //   sends                [delay, reverb] amounts
-//   pitchFollow          share of the Pitch setting it follows (1 = fully)
-//   brightnessFollow     master lowpass = Brightness × this; 0 = Brightness unused, the lowpass stays at `cutoff`
-//   cutoff               master lowpass when brightnessFollow is 0
+//   cutoff               master lowpass in Hz: lower is warmer, higher is brighter
 //   compress             false = bypass the master compressor
 //   theory?              { tonicMidi, scale, register: [lo, hi] }: each press picks a note of this scale in range
 //   maxVoices?           voices sounding at once; the oldest fades out beyond this
@@ -16,7 +14,6 @@
 //
 // <voice>.json
 //   weight               how often it is picked
-//   followPitch?         false = fixed frequencies ignore Pitch (unpitched sounds on a scale-based preset)
 //   press, release?      recipes: { filter?, layers: [layer, ...] }
 //     filter             { type, hz, q, toHz?, glideSec? } on the whole recipe
 //     layer              src "tone" (wave) or "noise" (filter, q), with peak, att?, tau, glideSec?
@@ -39,7 +36,7 @@ const LIMITS = {
 };
 const WAVES = ['sine', 'square', 'sawtooth', 'triangle'];
 const FILTERS = ['lowpass', 'highpass', 'bandpass', 'lowshelf', 'highshelf', 'peaking', 'notch', 'allpass'];
-const SETTINGS = ['hint', 'gain', 'sends', 'pitchFollow', 'brightnessFollow', 'cutoff', 'compress', 'theory', 'maxVoices', 'tail',
+const SETTINGS = ['hint', 'gain', 'sends', 'cutoff', 'compress', 'theory', 'maxVoices', 'tail',
   'evenTakes', 'release'];
 const LAYER = ['src', 'hz', 'toHz', 'ratio', 'to', 'semi', 'peak', 'att', 'tau', 'glideSec', 'at', 'steps', 'spread', 'shuffle'];
 const TONE_ONLY = ['wave', 'partials', 'vibrato', 'fm', 'ring'], NOISE_ONLY = ['filter', 'q'];
@@ -124,13 +121,10 @@ function flag(obj, key, what) {
 
 function checkSettings(s) {
   object(s, '', SETTINGS);
-  if (s.brightnessFollow && has(s, 'cutoff')) fail('cutoff does nothing unless brightnessFollow is 0');
   if (has(s, 'hint') && typeof s.hint !== 'string') fail('hint must be text');
   num(s, 'gain', '', { min: 0, max: LIMITS.gain });
   list(s.sends, 'sends', { len: 2, min: 0, max: LIMITS.send });
-  num(s, 'pitchFollow', '');
-  num(s, 'brightnessFollow', '', { min: 0 });
-  if (!s.brightnessFollow) num(s, 'cutoff', '', { min: 1 });
+  num(s, 'cutoff', '', { min: 1 });
   if (typeof s.compress !== 'boolean') fail('compress must be true or false');
   flag(s, 'evenTakes', '');
   num(s, 'maxVoices', '', { optional: true, min: 1, whole: true });
@@ -152,9 +146,8 @@ function checkSettings(s) {
 }
 
 function checkVoice(v, settings) {
-  object(v, '', ['weight', 'followPitch', 'press', 'release']);
+  object(v, '', ['weight', 'press', 'release']);
   num(v, 'weight', '', { above: 0 });
-  flag(v, 'followPitch', '');
   if (!has(v, 'press')) fail('press is missing');
   checkRecipe(v.press, 'press', settings);
   if (has(v, 'release')) checkRecipe(v.release, 'release', settings);

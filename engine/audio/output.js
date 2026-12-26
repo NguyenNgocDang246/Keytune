@@ -1,4 +1,4 @@
-// bus → mix → lowpass → compressor → soft clip → volume → speakers
+// bus → mix → lowpass → compressor → boost → soft clip → volume → speakers
 export function createOutput(ctx, config) {
   const { output, fx } = config;
 
@@ -14,7 +14,7 @@ export function createOutput(ctx, config) {
   limiter.curve = softClipCurve(output.softClip);
   limiter.oversample = 'none';
   const volume = gainNode(0);
-  chain(mix, lowpass, compressor, limiter, volume, ctx.destination);
+  chain(mix, lowpass, compressor, gainNode(output.boost), limiter, volume, ctx.destination);
 
   const reverb = ctx.createConvolver();
   reverb.buffer = makeImpulse(ctx, fx.reverbSeconds);

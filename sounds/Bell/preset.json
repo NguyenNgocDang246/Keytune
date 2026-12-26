@@ -2,9 +2,8 @@
   "hint": "Strikes on a small bell",
   "gain": 0.13,
   "sends": [0.2, 0.55],
-  "pitchFollow": 1,
-  "brightnessFollow": 2,
+  "cutoff": 8400,
   "compress": true,
-  "theory": { "tonicMidi": 60, "scale": [0, 2, 4, 7, 9], "register": [72, 84] },
+  "theory": { "tonicMidi": 55, "scale": [0, 2, 4, 7, 9], "register": [67, 79] },
   "maxVoices": 10
 }

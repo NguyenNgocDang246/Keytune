@@ -3,14 +3,13 @@ import { createIntensity } from './intensity.js';
 import { createPlayer } from './player.js';
 
 export { parsePresets } from './presets.js';
-export { NOTE_NAMES, pitchClass } from './util/theory.js';
 
 // The sound side: one sound per press/release signal. It does not know where the signals come from.
 export function createEngine(config) {
   const intensity = createIntensity(config.intensity);
   const player = createPlayer(config);
   let enabled = true, presets = {}, presetName = null;
-  let volume = 0, transpose = config.transpose.default, brightness = config.brightness.default;
+  let volume = 0;
   let audio = null, suspendTimer = 0;
 
   const now = () => audio.ctx.currentTime;
@@ -37,7 +36,7 @@ export function createEngine(config) {
     const p = presets[presetName];
     if (!audio || !p) return;
     audio.output.setCompression(p.compress);
-    audio.output.setCutoff(p.brightnessFollow ? brightness * p.brightnessFollow : p.cutoff);
+    audio.output.setCutoff(p.cutoff);
   }
 
   return {
@@ -84,14 +83,6 @@ export function createEngine(config) {
     setVolume(gain) {
       volume = gain;
       applyVolume();
-    },
-    setTranspose(n) {
-      transpose = n;
-      player.setTranspose(n);
-    },
-    setBrightness(hz) {
-      brightness = hz;
-      applyMaster();
     },
   };
 }

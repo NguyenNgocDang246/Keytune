@@ -1,5 +1,3 @@
-import { NOTE_NAMES, pitchClass } from '/engine/index.js';
-
 const $ = (id) => document.getElementById(id);
 
 const HINTS = {
@@ -16,18 +14,7 @@ const HINTS = {
 // presets() → { name: preset }. onGesture: a click in the page (lets audio start). onReload: the Reload button.
 export function startUI({ config, settings, presets, status, onGesture, onReload }) {
   const hint = $('hint'), powerButton = $('power'), presetsEl = $('presets'), reloadButton = $('reload');
-  const sliders = {
-    volume: { el: $('volume'), out: $('volumeVal'), show: String },
-    transpose: { el: $('transpose'), out: $('transposeVal'), show: pitchName },
-    brightness: { el: $('brightness'), out: $('brightnessVal'), show: (hz) => `${(hz / 1000).toFixed(1)} kHz` },
-  };
-
-  // The key name only makes sense for a preset with a scale that follows Pitch fully.
-  function pitchName(n, preset) {
-    const shift = `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n)}`;
-    const { theory, pitchFollow } = preset ?? {};
-    return theory && pitchFollow === 1 ? `key of ${NOTE_NAMES[pitchClass(theory.tonicMidi + n)]} (${shift})` : shift;
-  }
+  const volume = $('volume');
 
   function fillPresets() {
     const map = presets();
@@ -48,13 +35,8 @@ export function startUI({ config, settings, presets, status, onGesture, onReload
     document.body.classList.toggle('off', !s.enabled);
 
     for (const b of presetsEl.children) b.setAttribute('aria-pressed', String(b.dataset.name === s.preset));
-    const preset = presets()[s.preset];
-    $('brightnessRow').hidden = !preset?.brightnessFollow;
-
-    for (const [name, { el, out, show }] of Object.entries(sliders)) {
-      el.value = s[name];
-      if (out) out.textContent = show(s[name], preset);
-    }
+    volume.value = s.volume;
+    $('volumeVal').textContent = s.volume;
   }
 
   function showStatus() {
@@ -70,10 +52,8 @@ export function startUI({ config, settings, presets, status, onGesture, onReload
     $('intensityFill').style.width = ((on ? s.density : 0) * 100).toFixed(1) + '%';
   }
 
-  for (const [name, { el }] of Object.entries(sliders)) {
-    Object.assign(el, { min: config[name].min, max: config[name].max });
-    el.addEventListener('input', () => settings.set({ [name]: +el.value }));
-  }
+  Object.assign(volume, { min: config.volume.min, max: config.volume.max });
+  volume.addEventListener('input', () => settings.set({ volume: +volume.value }));
   powerButton.addEventListener('click', () => settings.set({ enabled: !settings.get().enabled }));
   reloadButton.addEventListener('click', async () => {
     reloadButton.disabled = true;

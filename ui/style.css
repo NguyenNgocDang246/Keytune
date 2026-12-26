@@ -16,7 +16,6 @@ h1 { font-size: 15px; font-weight: 600; margin: 0; }
 .hint { color: var(--muted); min-height: 1.4em; }
 .label { color: var(--muted); }
 .val { color: var(--text); font-variant-numeric: tabular-nums; text-align: right; }
-[hidden] { display: none !important; }
 
 button {
   font: inherit; color: var(--muted); cursor: pointer;

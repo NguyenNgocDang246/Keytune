@@ -34,8 +34,6 @@ async function setPower(on) {
 function apply(s) {
   if (s.preset !== applied.preset) engine.setPreset(s.preset);
   if (s.volume !== applied.volume) engine.setVolume((s.volume / CONFIG.volume.max) ** 2);
-  if (s.transpose !== applied.transpose) engine.setTranspose(s.transpose);
-  if (s.brightness !== applied.brightness) engine.setBrightness(s.brightness);
   if (s.enabled !== applied.enabled) setPower(s.enabled);
   applied = s;
 }

@@ -2,9 +2,8 @@
   "hint": "Taps on a drinking glass",
   "gain": 0.206,
   "sends": [0.05, 0.25],
-  "pitchFollow": 1,
-  "brightnessFollow": 2,
+  "cutoff": 8400,
   "compress": true,
-  "theory": { "tonicMidi": 60, "scale": [0, 2, 4, 7, 9], "register": [79, 91] },
+  "theory": { "tonicMidi": 55, "scale": [0, 2, 4, 7, 9], "register": [74, 86] },
   "maxVoices": 10
 }
