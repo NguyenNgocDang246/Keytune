@@ -1,9 +1,0 @@
-{
-  "weight": 1.5,
-  "followPitch": false,
-  "press": {
-    "layers": [
-      { "src": "noise", "filter": "highpass", "hz": 6500, "q": 0.7, "peak": 0.35, "att": 0.015, "tau": 0.04 }
-    ]
-  }
-}

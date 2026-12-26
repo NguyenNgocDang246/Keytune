@@ -1,8 +1,0 @@
-{
-  "weight": 1,
-  "press": {
-    "layers": [
-      { "src": "tone", "wave": "triangle", "semi": -12, "to": 1.5, "glideSec": 0.25, "peak": 0.4, "tau": 0.22, "vibrato": { "hz": 11, "depth": 0.06 } }
-    ]
-  }
-}

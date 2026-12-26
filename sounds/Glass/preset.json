@@ -1,10 +1,10 @@
 {
-  "hint": "Bells, chimes, droplets and shimmer",
-  "gain": 0.1302,
-  "sends": [0.2, 0.55],
+  "hint": "Taps on a drinking glass",
+  "gain": 0.206,
+  "sends": [0.05, 0.25],
   "pitchFollow": 1,
   "brightnessFollow": 2,
   "compress": true,
-  "theory": { "tonicMidi": 60, "scale": [0, 2, 4, 7, 9], "register": [60, 81] },
+  "theory": { "tonicMidi": 60, "scale": [0, 2, 4, 7, 9], "register": [79, 91] },
   "maxVoices": 10
 }

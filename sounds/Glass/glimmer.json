@@ -1,9 +1,0 @@
-{
-  "weight": 1,
-  "followPitch": false,
-  "press": {
-    "layers": [
-      { "src": "noise", "hz": 4000, "toHz": 9500, "glideSec": 0.4, "q": 7, "peak": 0.7, "att": 0.12, "tau": 0.25 }
-    ]
-  }
-}

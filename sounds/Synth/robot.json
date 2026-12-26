@@ -1,8 +1,0 @@
-{
-  "weight": 1,
-  "press": {
-    "layers": [
-      { "src": "tone", "wave": "square", "peak": 0.25, "tau": 0.18, "ring": { "ratio": 1.41 } }
-    ]
-  }
-}

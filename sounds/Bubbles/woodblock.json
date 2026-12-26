@@ -1,9 +1,0 @@
-{
-  "weight": 2,
-  "press": {
-    "layers": [
-      { "src": "tone", "semi": 12, "peak": 0.4, "tau": 0.035 },
-      { "src": "noise", "semi": 12, "ratio": 1.5, "q": 6, "peak": 0.3, "tau": 0.012 }
-    ]
-  }
-}

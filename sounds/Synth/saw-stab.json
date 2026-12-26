@@ -1,9 +1,0 @@
-{
-  "weight": 0.8,
-  "press": {
-    "filter": { "type": "lowpass", "hz": 4500, "q": 2, "toHz": 700, "glideSec": 0.35 },
-    "layers": [
-      { "src": "tone", "wave": "sawtooth", "steps": [0, 2, 4], "semi": -12, "peak": 0.12, "att": 0.004, "tau": 0.35 }
-    ]
-  }
-}

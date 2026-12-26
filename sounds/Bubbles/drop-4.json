@@ -1,0 +1,8 @@
+{
+  "weight": 1,
+  "press": {
+    "layers": [
+      { "src": "tone", "ratio": 0.6, "to": 1.75, "glideSec": 0.08, "peak": 0.45, "att": 0.004, "tau": 0.056 }
+    ]
+  }
+}

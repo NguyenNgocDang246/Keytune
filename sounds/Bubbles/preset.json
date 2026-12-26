@@ -1,10 +1,10 @@
 {
-  "hint": "Bubbles, pops, claps and wooden plinks",
-  "gain": 0.189,
-  "sends": [0.12, 0.3],
+  "hint": "Water drops",
+  "gain": 0.28,
+  "sends": [0.06, 0.3],
   "pitchFollow": 1,
   "brightnessFollow": 2,
   "compress": true,
-  "theory": { "tonicMidi": 60, "scale": [0, 2, 4, 7, 9], "register": [60, 81] },
+  "theory": { "tonicMidi": 60, "scale": [0, 2, 4, 7, 9], "register": [67, 79] },
   "maxVoices": 10
 }

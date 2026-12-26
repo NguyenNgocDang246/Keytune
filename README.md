@@ -6,7 +6,7 @@ Keytune answers every key you type with a playful sound or a mechanical switch c
 
 ## Features
 
-- **Six presets:** three play a random playful sound (bubbles, bells, bleeps…) for each key; three sound like a mechanical keyboard.
+- **Five presets:** three playful ones (water drops, glass, bells) and two that sound like a mechanical keyboard.
 - **Sounds are files:** every preset is a folder of JSON files next to the app. Edit them or add your own, then press *Reload*.
 - **System-wide on Windows:** works in any application.
 - **Runs in the background:** closing the window keeps Keytune in the system tray.
@@ -38,25 +38,24 @@ Closing the window hides it to the system tray. Left-click the tray icon to open
 
 ### Presets
 
-The playful presets pick a random sound for every key, never the same one twice in a row. Pitched sounds stay on a pentatonic scale, so they always fit together.
+Each playful preset is one kind of sound with slight variations: every key gets a random variation and note, never the same one twice in a row. Notes stay on a pentatonic scale, so they always fit together.
 
 | Preset | Sounds |
 |---|---|
-| **Bubbles** (default) | Bubble, pop, boing, wood block, clap, shaker, kalimba, marimba, tom, chord stab. |
-| Glass | FM bell, crystal ping, wind chimes, singing bowl, droplet, celesta, sparkle, glimmer, whoosh. |
-| Synth | Bleep, zap, laser, arp, saw stab, sub drop, riser, blip, ring-mod robot, kick + hat. |
+| **Bubbles** (default) | Water drops. |
+| Glass | Taps on a drinking glass, with a short ring. |
+| Bell | Strikes on a small bell, with a long ring. |
 
 The keyboard presets sound a click when you press a key and a softer one when you release it. Their sound was fitted to real keyboard recordings.
 
 | Preset | Character |
 |---|---|
-| Crisp linear | A clean, tight click. |
 | Soft linear | Foam-dampened: soft and round. |
 | Clacky tactile | Plastic case: clacky, with more ring. |
 
 ### Sound files
 
-Presets live in a `sounds/` folder next to `keytune.exe`. On first launch, or whenever that folder is missing, Keytune writes the six default presets there; it never overwrites a folder that exists. If the folder can't be created there (for example, a read-only location), Keytune plays the built-in presets and says so in the window. Rename a folder to rename its chip, copy one to start a new preset, delete one to remove it, then press **Reload**. A file that can't be read is skipped and the window says which one; the rest keep working. To get the defaults back, delete or rename the `sounds/` folder and restart Keytune.
+Presets live in a `sounds/` folder next to `keytune.exe`. On first launch, or whenever that folder is missing, Keytune writes the five default presets there; it never overwrites a folder that exists. If the folder can't be created there (for example, a read-only location), Keytune plays the built-in presets and says so in the window. Rename a folder to rename its chip, copy one to start a new preset, delete one to remove it, then press **Reload**. A file that can't be read is skipped and the window says which one; the rest keep working. To get the defaults back, delete or rename the `sounds/` folder and restart Keytune.
 
 ## Architecture
 
@@ -97,7 +96,7 @@ No code changes are needed. Make a folder in `sounds/` (next to the exe, or in t
 - `preset.json`: settings for the whole preset: loudness (`gain`), effect sends, how much it follows Pitch and Brightness, and optionally a scale to pick notes from.
 - One JSON file per voice: how often it is picked (`weight`) and a `press` recipe, plus an optional `release` recipe. A recipe is a list of layers. Each layer is a sine/square/saw/triangle tone or a filtered noise burst, with its own frequency, peak and decay.
 
-Every field is documented at the top of [engine/presets.js](engine/presets.js), and the six default presets are working examples. A file with an unknown or misspelled field, a field that does nothing where it is, or a value past the limits listed there (too loud, too long, too many sounds) is skipped, and the window says why. Copying one of them is the quickest start. Match its `gain` to the defaults so all presets sound equally loud.
+Every field is documented at the top of [engine/presets.js](engine/presets.js), and the five default presets are working examples. A file with an unknown or misspelled field, a field that does nothing where it is, or a value past the limits listed there (too loud, too long, too many sounds) is skipped, and the window says why. Copying one of them is the quickest start. Match its `gain` to the defaults so all presets sound equally loud.
 
 ## Development
 
